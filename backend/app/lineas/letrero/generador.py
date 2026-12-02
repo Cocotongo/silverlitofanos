@@ -66,6 +66,13 @@ class Perfil:
     retro_poste: float = 10.0       # diametro de los postes / separadores
     retro_perno: float = 4.0        # agujero del perno en el poste (y espiga del separador)
     retro_cubierta: float = 1.2     # grosor de la cubierta traslucida (LED doble)
+    # colgador de bola (engate esferico): bola en la pared, soquete atras del letrero
+    bola_diam: float = 10.0        # diametro de la bola
+    bola_holgura: float = 0.2      # juego entre la bola y la cavidad
+    bola_boca: float = 8.8         # boca del soquete (menor que la bola: lo que aprieta)
+    bola_pared: float = 2.0        # pared del soquete
+    bola_cuello: float = 6.0       # diametro del cuello de la bola
+    bola_base: float = 30.0        # diametro de las bases
 
     @property
     def ancho_minimo(self) -> float:

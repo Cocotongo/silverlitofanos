@@ -13,7 +13,7 @@ from sqlmodel import Field, Session, SQLModel, select
 from ...nucleo.db import ARCHIVOS, engine, sesion
 from ...nucleo.modelos import Fase, Pedido
 from ..base import Linea, Paso
-from . import generador, logo
+from . import colgador, generador, logo
 from .generador import Perfil
 
 
@@ -56,6 +56,12 @@ class PerfilLed(SQLModel, table=True):
     retro_poste: float = Field(default=10.0, gt=0)
     retro_perno: float = Field(default=4.0, gt=0)
     retro_cubierta: float = Field(default=1.2, gt=0)
+    bola_diam: float = Field(default=10.0, gt=0)
+    bola_holgura: float = Field(default=0.2, ge=0)
+    bola_boca: float = Field(default=8.8, gt=0)
+    bola_pared: float = Field(default=2.0, gt=0)
+    bola_cuello: float = Field(default=6.0, gt=0)
+    bola_base: float = Field(default=30.0, gt=0)
 
     def medidas(self) -> Perfil:
         return Perfil(**{f.name: getattr(self, f.name) for f in fields(Perfil)})
@@ -98,6 +104,12 @@ class PerfilLedDatos(SQLModel):
     retro_poste: Optional[float] = PField(default=None, gt=0)
     retro_perno: Optional[float] = PField(default=None, gt=0)
     retro_cubierta: Optional[float] = PField(default=None, gt=0)
+    bola_diam: Optional[float] = PField(default=None, gt=0)
+    bola_holgura: Optional[float] = PField(default=None, ge=0)
+    bola_boca: Optional[float] = PField(default=None, gt=0)
+    bola_pared: Optional[float] = PField(default=None, gt=0)
+    bola_cuello: Optional[float] = PField(default=None, gt=0)
+    bola_base: Optional[float] = PField(default=None, gt=0)
 
 
 class ConfigLetrero(BaseModel):
@@ -251,6 +263,17 @@ async def prueba_union(perfil_id: int, texto: str = Query("Pretty Cutters", min_
         raise HTTPException(422, str(e))
     return Response(datos, media_type="application/zip",
                     headers={"Content-Disposition": 'attachment; filename="prueba-union.zip"'})
+
+
+@router.get("/perfiles/{perfil_id}/colgador-bola")
+async def colgador_bola(perfil_id: int, cantidad: int = Query(2, ge=1, le=12), s: Session = Depends(sesion)):
+    """ZIP con la bola (pared) y el soquete (letrero) del colgador, con las medidas del perfil."""
+    p = s.get(PerfilLed, perfil_id)
+    if not p:
+        raise HTTPException(404, "Perfil no encontrado")
+    datos = await run_in_threadpool(colgador.zip_bytes, p.medidas(), cantidad)
+    return Response(datos, media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="colgador-bola.zip"'})
 
 
 def _pedido_letrero(s: Session, pedido_id: int) -> Pedido:

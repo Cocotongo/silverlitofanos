@@ -3,6 +3,7 @@ import { Component, computed, input, signal } from '@angular/core';
 import { PerfilLed } from './letrero.service';
 
 interface Rect { x: number; y: number; w: number; h: number; c: string }
+interface Circulo { cx: number; cy: number; r: number; c: string; antes?: boolean }
 interface Cota { x1: number; y1: number; x2: number; y2: number; t: string; lado: 'izq' | 'der' | 'abajo' }
 
 /**
@@ -16,13 +17,23 @@ interface Cota { x1: number; y1: number; x2: number; y2: number; t: string; lado
       <strong>Corte en vivo</strong>
       <div class="opciones">
         <button type="button" [class.secundario]="vista() !== 'canal'" (click)="vista.set('canal')">Relleno / Neón</button>
-        <button type="button" [class.secundario]="vista() !== 'perforado'" (click)="vista.set('perforado')">Perforado</button>
+        <button type="button" [class.secundario]="vista() !== 'perforado'" (click)="vista.set('perforado')">Caja</button>
+        <button type="button" [class.secundario]="vista() !== 'colgador'" (click)="vista.set('colgador')">Colgador</button>
       </div>
     </div>
     @let d = dibujo();
     <svg [attr.viewBox]="d.caja" role="img" [attr.aria-label]="'Corte del perfil, ' + vista()">
       @for (r of d.rects; track $index) {
         <rect [attr.x]="r.x" [attr.y]="r.y" [attr.width]="r.w" [attr.height]="r.h" [attr.class]="r.c" />
+      }
+      @for (c of d.circulos ?? []; track $index) {
+        @if (c.antes) { <circle [attr.cx]="c.cx" [attr.cy]="c.cy" [attr.r]="c.r" [attr.class]="c.c" /> }
+      }
+      @for (r of d.encima ?? []; track $index) {
+        <rect [attr.x]="r.x" [attr.y]="r.y" [attr.width]="r.w" [attr.height]="r.h" [attr.class]="r.c" />
+      }
+      @for (c of d.circulos ?? []; track $index) {
+        @if (!c.antes) { <circle [attr.cx]="c.cx" [attr.cy]="c.cy" [attr.r]="c.r" [attr.class]="c.c" /> }
       }
       @for (c of d.cotas; track $index) {
         <line [attr.x1]="c.x1" [attr.y1]="c.y1" [attr.x2]="c.x2" [attr.y2]="c.y2" class="cota" />
@@ -32,6 +43,7 @@ interface Cota { x1: number; y1: number; x2: number; y2: number; t: string; lado
       }
     </svg>
     <p class="leyenda"><i class="pieza"></i>pieza impresa <i class="cubierta"></i>cubierta <i class="luz"></i>tira LED</p>
+    @if (vista() === 'colgador') { <p class="leyenda">Abajo la bola (va en la pared), arriba el soquete (va pegado al letrero).</p> }
   `,
   styles: `
     :host { display: grid; gap: 6px; }
@@ -55,9 +67,44 @@ interface Cota { x1: number; y1: number; x2: number; y2: number; t: string; lado
 })
 export class CortePerfil {
   perfil = input.required<PerfilLed>();
-  vista = signal<'canal' | 'perforado'>('canal');
+  vista = signal<'canal' | 'perforado' | 'colgador'>('canal');
 
-  dibujo = computed(() => (this.vista() === 'canal' ? this.canal(this.perfil()) : this.perforado(this.perfil())));
+  dibujo = computed((): { rects: Rect[]; cotas: Cota[]; caja: string; circulos?: Circulo[]; encima?: Rect[] } => {
+    const p = this.perfil();
+    return this.vista() === 'canal' ? this.canal(p) : this.vista() === 'perforado' ? this.perforado(p) : this.colgador(p);
+  });
+
+  /** Colgador de bola armado: la bola (atornillada a la pared, abajo) dentro del soquete del letrero. */
+  private colgador(p: PerfilLed) {
+    const r = p.bola_diam / 2;
+    const rc = r + p.bola_holgura;
+    const rb = p.bola_boca / 2;
+    const base = 3;
+    const zb = base + 1.2 + p.bola_pared * 0.5 + 1 + r * 0.8; // centro de la bola
+    const zs = zb - (1.2 + Math.sqrt(Math.max(rc * rc - rb * rb, 0))); // boca del soquete
+    const alto = zs + (1.2 + Math.sqrt(Math.max(rc * rc - rb * rb, 0))) + rc + p.bola_pared;
+    const rext = rc + p.bola_pared;
+    const W = p.bola_base;
+    const cx = W / 2;
+    const y = (z: number) => alto + 2 - z;
+    const rects: Rect[] = [
+      { x: cx - rext, y: y(alto), w: 2 * rext, h: alto - zs, c: 'cubierta' },
+      { x: 0, y: y(alto + 2), w: W, h: 2, c: 'cubierta' },
+      { x: cx - rb, y: y(zb), w: 2 * rb, h: zb - zs, c: 'hueco' },
+      { x: 0, y: y(base), w: W, h: base, c: 'pieza' },
+      { x: cx - p.bola_cuello / 2, y: y(zb), w: p.bola_cuello, h: zb - base, c: 'pieza' },
+    ];
+    // la cavidad se dibuja antes que el cuello y la bola, que van encima
+    const circulos: Circulo[] = [
+      { cx, cy: y(zb), r: rc, c: 'hueco', antes: true },
+      { cx, cy: y(zb), r, c: 'pieza' },
+    ];
+    const cotas: Cota[] = [
+      { x1: W + 3, y1: y(zb + r), x2: W + 3, y2: y(zb - r), t: `bola ${p.bola_diam}`, lado: 'der' },
+      { x1: cx - rb, y1: y(0) + 3, x2: cx + rb, y2: y(0) + 3, t: `boca ${p.bola_boca}`, lado: 'abajo' },
+    ];
+    return { rects: rects.slice(0, 3), encima: rects.slice(3), circulos, cotas, caja: `-4 -2 ${W + 26} ${alto + 12}` };
+  }
 
   /** Carcasa con canal (relleno y neón): el canal mide lo minimo que pide la tira con su holgura. */
   private canal(p: PerfilLed) {

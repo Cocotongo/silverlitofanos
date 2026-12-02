@@ -61,6 +61,25 @@ export interface PerfilLed {
   retro_poste: number;
   retro_perno: number;
   retro_cubierta: number;
+  bola_diam: number;
+  bola_holgura: number;
+  bola_boca: number;
+  bola_pared: number;
+  bola_cuello: number;
+  bola_base: number;
+}
+
+/** Lo que importa para que el colgador de bola trabe (lo mismo que calcula el servidor). */
+export function datosColgador(p: PerfilLed) {
+  const apriete = Math.round((p.bola_diam - p.bola_boca) * 100) / 100;
+  const avisos: string[] = [];
+  if (p.bola_boca >= p.bola_diam) avisos.push('La boca es igual o más grande que la bola: no va a trabar');
+  else if (apriete < 0.6) avisos.push(`La boca aprieta solo ${apriete} mm: puede soltarse con el peso del letrero`);
+  else if (apriete > 2) avisos.push(`La boca aprieta ${apriete} mm: va a costar meterla y puede romper el soquete`);
+  if (p.bola_cuello >= p.bola_boca) avisos.push('El cuello es más grueso que la boca: la bola no entra hasta el fondo');
+  if (p.bola_pared < 1.2) avisos.push('Pared del soquete menor a 1.2 mm: muy frágil');
+  if (p.bola_base < p.bola_diam + 2 * p.bola_holgura + 2 * p.bola_pared + 4) avisos.push('La base es muy chica para la bola');
+  return { apriete, avisos };
 }
 
 /** Campos del perfil agrupados para la pantalla de edición. */
@@ -133,6 +152,17 @@ export const CAMPOS_PERFIL: { grupo: string; campos: { id: keyof PerfilLed; text
       { id: 'retro_cubierta', texto: 'Grosor de la cubierta traslúcida (LED doble)' },
     ],
   },
+  {
+    grupo: 'Colgador de bola (bola en la pared, soquete atrás del letrero)',
+    campos: [
+      { id: 'bola_diam', texto: 'Diámetro de la bola' },
+      { id: 'bola_boca', texto: 'Boca del soquete (menor que la bola)' },
+      { id: 'bola_holgura', texto: 'Juego entre bola y cavidad' },
+      { id: 'bola_pared', texto: 'Pared del soquete' },
+      { id: 'bola_cuello', texto: 'Diámetro del cuello' },
+      { id: 'bola_base', texto: 'Diámetro de las bases' },
+    ],
+  },
 ];
 
 @Injectable({ providedIn: 'root' })
@@ -170,6 +200,10 @@ export class LetreroService {
 
   borrarPerfil(id: number) {
     return this.http.delete<void>(`${this.api}/perfiles/${id}`);
+  }
+
+  urlColgador(perfilId: number, cantidad: number) {
+    return `${this.api}/perfiles/${perfilId}/colgador-bola?cantidad=${cantidad}`;
   }
 
   urlPruebaUnion(perfilId: number, holguras: string) {

@@ -256,3 +256,20 @@ def test_estilos_con_halo(estilo):
     sueltas = cliente.get(f"/api/lineas/letrero/pedidos/{r['id']}/piezas").json()
     assert sueltas and all(cliente.get(f"/api/lineas/letrero/pedidos/{r['id']}/piezas/{n}").status_code == 200
                            for n in sueltas)
+
+
+def test_colgador_de_bola():
+    from app.lineas.letrero import colgador
+    p = generador.Perfil()
+    b, s = colgador.bola(p), colgador.soquete(p)
+    for m in (b, s):
+        assert m.status().name == "NoError" and m.volume() > 0
+        assert m.bounding_box()[2] == pytest.approx(0, abs=1e-6)  # se imprime desde la cama
+    # la bola es mas grande que la boca: traba; y la cavidad le deja juego
+    assert colgador.datos(p)["apriete"] == pytest.approx(1.2) and not colgador.datos(p)["avisos"]
+    suelto = generador.Perfil(bola_boca=10.5)
+    assert any("no va a trabar" in a for a in colgador.datos(suelto)["avisos"])
+    pid = cliente.get("/api/lineas/letrero/perfiles").json()[0]["id"]
+    z = zipfile.ZipFile(io.BytesIO(cliente.get(f"/api/lineas/letrero/perfiles/{pid}/colgador-bola",
+                                               params={"cantidad": 3}).content))
+    assert {"bola.stl", "soquete.stl", "cama_3_bolas.stl", "cama_3_soquetes.stl", "LEEME.txt"} <= set(z.namelist())

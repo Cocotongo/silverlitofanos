@@ -2,7 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { CortePerfil } from './corte-perfil';
-import { CAMPOS_PERFIL, LetreroService, PerfilLed } from './letrero.service';
+import { CAMPOS_PERFIL, LetreroService, PerfilLed, datosColgador } from './letrero.service';
 
 /** Pantalla para ver y editar los perfiles de construcción de letreros (uno por tira/proveedor). */
 @Component({
@@ -51,6 +51,17 @@ import { CAMPOS_PERFIL, LetreroService, PerfilLed } from './letrero.service';
           </div>
           <p class="nota">Recorta solo la unión entre las dos primeras piezas de «Pretty Cutters» (Lobster, 120 mm), un par
             por holgura. Atrás llevan 1, 2, 3… puntos para saber cuál es cuál. La que entre justa a mano va en «Holgura por lado».</p>
+          @let c = colgador(p);
+          <div class="prueba">
+            <div>
+              <label>Colgador de bola: juegos a imprimir</label>
+              <input type="number" name="juegos" min="1" max="12" [(ngModel)]="juegos" />
+            </div>
+            <a class="boton" [href]="urlColgador(p.id)" download>Descargar colgador de bola</a>
+          </div>
+          <p class="nota">La bola aprieta {{ c.apriete }} mm al entrar. Se descarga con las medidas guardadas: guarda antes
+            si cambiaste algo. Imprímelo en PETG si puedes, flexiona mejor.</p>
+          @for (a of c.avisos; track a) { <p class="error nota">⚠ {{ a }}</p> }
         }
         @if (mensaje()) { <p [class.error]="esError()" class="nota">{{ mensaje() }}</p> }
         <div class="acciones">
@@ -173,6 +184,13 @@ export class PerfilesLed {
 
   urlPrueba(id: number) {
     return this.servicio.urlPruebaUnion(id, this.holguras);
+  }
+
+  juegos = 2;
+  colgador = datosColgador;
+
+  urlColgador(id: number) {
+    return this.servicio.urlColgador(id, Math.min(12, Math.max(1, Math.round(this.juegos) || 1)));
   }
 
   private avisar(texto: string, error: boolean) {
