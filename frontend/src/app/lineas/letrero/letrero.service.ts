@@ -6,7 +6,9 @@ export interface ConfigLetrero {
   fuente: string;
   altura: number;
   perfil_id: number | null;
-  estilo?: 'relleno' | 'neon';
+  estilo?: 'relleno' | 'neon' | 'perforado' | 'retro' | 'doble';
+  /** Id de un logo SVG subido: si va, el letrero es el logo y no el texto. */
+  logo?: string | null;
 }
 
 /** Medidas, piezas y avisos del diseño antes de generar. */
@@ -15,6 +17,10 @@ export interface RevisionLetrero {
   piezas: number;
   medidas_piezas: string[];
   advertencias: string[];
+  gramos?: number;
+  filamento_m?: number;
+  tira_m?: number;
+  impresiones?: number;
 }
 
 /** Medidas de construcción del letrero; cambian si cambia el proveedor de la tira. */
@@ -44,10 +50,40 @@ export interface PerfilLed {
   cola_cabeza: number;
   cola_holgura: number;
   cola_alto: number;
+  perf_agujero: number;
+  perf_paso: number;
+  perf_angulo: number;
+  perf_pared: number;
+  perf_frente: number;
+  perf_tapa: number;
+  perf_costados: number;
+  retro_separacion: number;
+  retro_poste: number;
+  retro_perno: number;
+  retro_cubierta: number;
+  bola_diam: number;
+  bola_holgura: number;
+  bola_boca: number;
+  bola_pared: number;
+  bola_cuello: number;
+  bola_base: number;
+}
+
+/** Lo que importa para que el colgador de bola trabe (lo mismo que calcula el servidor). */
+export function datosColgador(p: PerfilLed) {
+  const apriete = Math.round((p.bola_diam - p.bola_boca) * 100) / 100;
+  const avisos: string[] = [];
+  if (p.bola_boca >= p.bola_diam) avisos.push('La boca es igual o más grande que la bola: no va a trabar');
+  else if (apriete < 0.6) avisos.push(`La boca aprieta solo ${apriete} mm: puede soltarse con el peso del letrero`);
+  else if (apriete > 2) avisos.push(`La boca aprieta ${apriete} mm: va a costar meterla y puede romper el soquete`);
+  if (p.bola_cuello >= p.bola_boca) avisos.push('El cuello es más grueso que la boca: la bola no entra hasta el fondo');
+  if (p.bola_pared < 1.2) avisos.push('Pared del soquete menor a 1.2 mm: muy frágil');
+  if (p.bola_base < p.bola_diam + 2 * p.bola_holgura + 2 * p.bola_pared + 4) avisos.push('La base es muy chica para la bola');
+  return { apriete, avisos };
 }
 
 /** Campos del perfil agrupados para la pantalla de edición. */
-export const CAMPOS_PERFIL: { grupo: string; campos: { id: keyof PerfilLed; texto: string }[] }[] = [
+export const CAMPOS_PERFIL: { grupo: string; campos: { id: keyof PerfilLed; texto: string; unidad?: string }[] }[] = [
   {
     grupo: 'Tira LED (depende del proveedor)',
     campos: [
@@ -95,6 +131,38 @@ export const CAMPOS_PERFIL: { grupo: string; campos: { id: keyof PerfilLed; text
       { id: 'cola_alto', texto: 'Alto desde atrás' },
     ],
   },
+  {
+    grupo: 'Estilo perforado (letra caja con agujeritos)',
+    campos: [
+      { id: 'perf_agujero', texto: 'Lado de cada agujero' },
+      { id: 'perf_paso', texto: 'Distancia entre agujeros' },
+      { id: 'perf_angulo', texto: 'Giro de la rejilla (45 = rombos)', unidad: '°' },
+      { id: 'perf_pared', texto: 'Pared de la caja' },
+      { id: 'perf_frente', texto: 'Grosor del frente' },
+      { id: 'perf_tapa', texto: 'Grosor de la tapa trasera' },
+      { id: 'perf_costados', texto: 'Agujeros en costados (1 = sí, 0 = no)', unidad: '' },
+    ],
+  },
+  {
+    grupo: 'Retroiluminado y LED doble (usan pared y frente de arriba)',
+    campos: [
+      { id: 'retro_separacion', texto: 'Separación de la pared (halo)' },
+      { id: 'retro_poste', texto: 'Diámetro de postes y separadores' },
+      { id: 'retro_perno', texto: 'Agujero del perno / espiga' },
+      { id: 'retro_cubierta', texto: 'Grosor de la cubierta traslúcida (LED doble)' },
+    ],
+  },
+  {
+    grupo: 'Colgador de bola (bola en la pared, soquete atrás del letrero)',
+    campos: [
+      { id: 'bola_diam', texto: 'Diámetro de la bola' },
+      { id: 'bola_boca', texto: 'Boca del soquete (menor que la bola)' },
+      { id: 'bola_holgura', texto: 'Juego entre bola y cavidad' },
+      { id: 'bola_pared', texto: 'Pared del soquete' },
+      { id: 'bola_cuello', texto: 'Diámetro del cuello' },
+      { id: 'bola_base', texto: 'Diámetro de las bases' },
+    ],
+  },
 ];
 
 @Injectable({ providedIn: 'root' })
@@ -104,6 +172,10 @@ export class LetreroService {
 
   fuentes() {
     return this.http.get<string[]>(`${this.api}/fuentes`);
+  }
+
+  fuentesDetalle() {
+    return this.http.get<{ id: string; nombre: string; tipo: string }[]>(`${this.api}/fuentes/detalle`);
   }
 
   estilos() {
@@ -130,9 +202,23 @@ export class LetreroService {
     return this.http.delete<void>(`${this.api}/perfiles/${id}`);
   }
 
+  urlColgador(perfilId: number, cantidad: number) {
+    return `${this.api}/perfiles/${perfilId}/colgador-bola?cantidad=${cantidad}`;
+  }
+
   urlPruebaUnion(perfilId: number, holguras: string) {
     const q = new HttpParams().set('holguras', holguras);
     return `${this.api}/perfiles/${perfilId}/prueba-union?${q}`;
+  }
+
+  subirLogo(archivo: File) {
+    const datos = new FormData();
+    datos.append('archivo', archivo);
+    return this.http.post<{ id: string; nombre: string }>(`${this.api}/logos`, datos);
+  }
+
+  urlLogo(id: string) {
+    return `${this.api}/logos/${id}.svg`;
   }
 
   urlEnsayo(c: Partial<ConfigLetrero>) {
@@ -146,6 +232,7 @@ export class LetreroService {
       .set('altura', c.altura ?? 120)
       .set('estilo', c.estilo ?? 'relleno');
     if (c.perfil_id) q = q.set('perfil_id', c.perfil_id);
+    if (c.logo) q = q.set('logo', c.logo);
     return q;
   }
 }

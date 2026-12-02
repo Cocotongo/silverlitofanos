@@ -3,17 +3,17 @@ from dataclasses import fields
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field as PField
 from sqlalchemy import inspect, text
 from sqlmodel import Field, Session, SQLModel, select
 
-from ...nucleo.db import engine, sesion
+from ...nucleo.db import ARCHIVOS, engine, sesion
 from ...nucleo.modelos import Fase, Pedido
 from ..base import Linea, Paso
-from . import generador
+from . import colgador, generador, logo
 from .generador import Perfil
 
 
@@ -45,6 +45,23 @@ class PerfilLed(SQLModel, table=True):
     cola_cabeza: float = Field(default=6.0, gt=0)
     cola_holgura: float = Field(default=0.2, ge=0)
     cola_alto: float = Field(default=25.0, gt=0)
+    perf_agujero: float = Field(default=2.5, gt=0)
+    perf_paso: float = Field(default=5.0, gt=0)
+    perf_angulo: float = Field(default=45.0, ge=0, le=90)
+    perf_pared: float = Field(default=1.6, gt=0)
+    perf_frente: float = Field(default=1.6, gt=0)
+    perf_tapa: float = Field(default=2.0, gt=0)
+    perf_costados: float = Field(default=1.0, ge=0, le=1)
+    retro_separacion: float = Field(default=20.0, gt=0)
+    retro_poste: float = Field(default=10.0, gt=0)
+    retro_perno: float = Field(default=4.0, gt=0)
+    retro_cubierta: float = Field(default=1.2, gt=0)
+    bola_diam: float = Field(default=10.0, gt=0)
+    bola_holgura: float = Field(default=0.2, ge=0)
+    bola_boca: float = Field(default=8.8, gt=0)
+    bola_pared: float = Field(default=2.0, gt=0)
+    bola_cuello: float = Field(default=6.0, gt=0)
+    bola_base: float = Field(default=30.0, gt=0)
 
     def medidas(self) -> Perfil:
         return Perfil(**{f.name: getattr(self, f.name) for f in fields(Perfil)})
@@ -76,6 +93,23 @@ class PerfilLedDatos(SQLModel):
     cola_cabeza: Optional[float] = PField(default=None, gt=0)
     cola_holgura: Optional[float] = PField(default=None, ge=0)
     cola_alto: Optional[float] = PField(default=None, gt=0)
+    perf_agujero: Optional[float] = PField(default=None, gt=0)
+    perf_paso: Optional[float] = PField(default=None, gt=0)
+    perf_angulo: Optional[float] = PField(default=None, ge=0, le=90)
+    perf_pared: Optional[float] = PField(default=None, gt=0)
+    perf_frente: Optional[float] = PField(default=None, gt=0)
+    perf_tapa: Optional[float] = PField(default=None, gt=0)
+    perf_costados: Optional[float] = PField(default=None, ge=0, le=1)
+    retro_separacion: Optional[float] = PField(default=None, gt=0)
+    retro_poste: Optional[float] = PField(default=None, gt=0)
+    retro_perno: Optional[float] = PField(default=None, gt=0)
+    retro_cubierta: Optional[float] = PField(default=None, gt=0)
+    bola_diam: Optional[float] = PField(default=None, gt=0)
+    bola_holgura: Optional[float] = PField(default=None, ge=0)
+    bola_boca: Optional[float] = PField(default=None, gt=0)
+    bola_pared: Optional[float] = PField(default=None, gt=0)
+    bola_cuello: Optional[float] = PField(default=None, gt=0)
+    bola_base: Optional[float] = PField(default=None, gt=0)
 
 
 class ConfigLetrero(BaseModel):
@@ -83,7 +117,15 @@ class ConfigLetrero(BaseModel):
     fuente: str = "Pacifico-Regular"
     altura: float = PField(120, gt=10, le=400)  # alto de las mayusculas, mm
     perfil_id: Optional[int] = None  # None = el primer perfil
-    estilo: str = "relleno"  # relleno | neon
+    estilo: str = "relleno"  # relleno | neon | perforado | retro | doble
+    logo: Optional[str] = None  # id de un logo SVG subido: si va, se usa en lugar del texto
+
+    def forma(self) -> str:
+        return f"logo:{self.logo}" if self.logo else self.fuente
+
+
+def _forma(fuente: str, logo_id: Optional[str]) -> str:
+    return f"logo:{logo_id}" if logo_id else fuente
 
 
 def perfil_de(s: Session, perfil_id: Optional[int]) -> PerfilLed:
@@ -102,6 +144,11 @@ router = APIRouter(prefix="/api/lineas/letrero")
 @router.get("/fuentes")
 def lista_fuentes():
     return generador.fuentes()
+
+
+@router.get("/fuentes/detalle")
+def detalle_fuentes():
+    return generador.fuentes_detalle()
 
 
 @router.get("/estilos")
@@ -154,11 +201,11 @@ def borrar_perfil(perfil_id: int, s: Session = Depends(sesion)):
 @router.get("/ensayo")
 async def ensayo(texto: str = Query(..., min_length=1, max_length=80), fuente: str = "Pacifico-Regular",
                  altura: float = Query(120, gt=10, le=400), perfil_id: Optional[int] = None,
-                 estilo: str = "relleno", s: Session = Depends(sesion)):
+                 estilo: str = "relleno", logo: Optional[str] = None, s: Session = Depends(sesion)):
     """Vista previa rapida (solo 2D): sirve para probar texto, fuente y tamano antes de crear el pedido."""
     medidas = perfil_de(s, perfil_id).medidas()
     try:
-        png = await run_in_threadpool(generador.ensayo_png, texto, fuente, altura, medidas, estilo)
+        png = await run_in_threadpool(generador.ensayo_png, texto, _forma(fuente, logo), altura, medidas, estilo)
     except ValueError as e:
         raise HTTPException(422, str(e))
     return Response(png, media_type="image/png")
@@ -167,13 +214,32 @@ async def ensayo(texto: str = Query(..., min_length=1, max_length=80), fuente: s
 @router.get("/revision")
 async def revision(texto: str = Query(..., min_length=1, max_length=80), fuente: str = "Pacifico-Regular",
                    altura: float = Query(120, gt=10, le=400), perfil_id: Optional[int] = None,
-                   estilo: str = "relleno", s: Session = Depends(sesion)):
+                   estilo: str = "relleno", logo: Optional[str] = None, s: Session = Depends(sesion)):
     """Medidas, piezas y avisos del diseno, para mostrarlos junto a la vista previa antes de generar."""
     medidas = perfil_de(s, perfil_id).medidas()
     try:
-        return await run_in_threadpool(generador.revisar, texto, fuente, altura, medidas, estilo)
+        return await run_in_threadpool(generador.revisar, texto, _forma(fuente, logo), altura, medidas, estilo)
     except ValueError as e:
         raise HTTPException(422, str(e))
+
+
+@router.post("/logos", status_code=201)
+async def subir_logo(archivo: UploadFile = File(...)):
+    """Guarda el logo SVG del cliente; el id que devuelve va en la config del pedido (campo logo)."""
+    datos = await archivo.read(logo.MAXIMO + 1)
+    try:
+        ident = await run_in_threadpool(logo.guardar, datos)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return {"id": ident, "nombre": archivo.filename or "logo.svg"}
+
+
+@router.get("/logos/{ident}.svg")
+def ver_logo(ident: str):
+    try:
+        return FileResponse(logo.ruta(ident), media_type="image/svg+xml")
+    except ValueError as e:
+        raise HTTPException(404, str(e))
 
 
 @router.get("/perfiles/{perfil_id}/prueba-union")
@@ -197,6 +263,57 @@ async def prueba_union(perfil_id: int, texto: str = Query("Pretty Cutters", min_
         raise HTTPException(422, str(e))
     return Response(datos, media_type="application/zip",
                     headers={"Content-Disposition": 'attachment; filename="prueba-union.zip"'})
+
+
+@router.get("/perfiles/{perfil_id}/colgador-bola")
+async def colgador_bola(perfil_id: int, cantidad: int = Query(2, ge=1, le=12), s: Session = Depends(sesion)):
+    """ZIP con la bola (pared) y el soquete (letrero) del colgador, con las medidas del perfil."""
+    p = s.get(PerfilLed, perfil_id)
+    if not p:
+        raise HTTPException(404, "Perfil no encontrado")
+    datos = await run_in_threadpool(colgador.zip_bytes, p.medidas(), cantidad)
+    return Response(datos, media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="colgador-bola.zip"'})
+
+
+def _pedido_letrero(s: Session, pedido_id: int) -> Pedido:
+    p = s.get(Pedido, pedido_id)
+    if not p or p.linea != "letrero" or not p.generado:
+        raise HTTPException(404, "Pedido de letrero no generado")
+    return p
+
+
+@router.get("/pedidos/{pedido_id}/camas.png")
+def imagen_camas(pedido_id: int, s: Session = Depends(sesion)):
+    """Las piezas acomodadas en la cama, una imagen por pedido generado."""
+    ruta = ARCHIVOS / _pedido_letrero(s, pedido_id).carpeta / "camas.png"
+    if not ruta.is_file():
+        raise HTTPException(404, "Vuelve a generar el pedido para ver las camas")
+    return FileResponse(ruta)
+
+
+@router.get("/pedidos/{pedido_id}/piezas")
+def lista_piezas(pedido_id: int, s: Session = Depends(sesion)):
+    """Las piezas como quedan armadas (carpeta montaje del ZIP), para la vista 3D."""
+    import zipfile
+    ruta = ARCHIVOS / _pedido_letrero(s, pedido_id).carpeta / "letrero.zip"
+    with zipfile.ZipFile(ruta) as z:
+        armadas = [n[len("montaje/"):] for n in z.namelist() if n.startswith("montaje/") and n.endswith(".stl")]
+        # pedidos generados antes de la carpeta montaje: las piezas sueltas
+        return armadas or [n for n in z.namelist() if n.endswith(".stl") and "/" not in n]
+
+
+@router.get("/pedidos/{pedido_id}/piezas/{nombre}")
+def pieza_stl(pedido_id: int, nombre: str, s: Session = Depends(sesion)):
+    import zipfile
+    ruta = ARCHIVOS / _pedido_letrero(s, pedido_id).carpeta / "letrero.zip"
+    with zipfile.ZipFile(ruta) as z:
+        if "/" in nombre or not nombre.endswith(".stl"):
+            raise HTTPException(404, "Pieza no encontrada")
+        for n in (f"montaje/{nombre}", nombre):
+            if n in z.namelist():
+                return Response(z.read(n), media_type="model/stl")
+        raise HTTPException(404, "Pieza no encontrada")
 
 
 class Letrero(Linea):
@@ -229,6 +346,11 @@ class Letrero(Linea):
             raise HTTPException(422, f"Fuente desconocida: {c['fuente']}")
         if c.get("estilo", "relleno") not in generador.ESTILOS:
             raise HTTPException(422, f"Estilo desconocido: {c['estilo']}")
+        if c.get("logo"):
+            try:
+                logo.ruta(c["logo"])
+            except ValueError as e:
+                raise HTTPException(422, str(e))
         return c
 
     def config_inicial(self, producto, extra):
@@ -252,7 +374,7 @@ class Letrero(Linea):
             nombre = perfil.nombre
             medidas = perfil.medidas()
         try:
-            r = generador.generar(c.texto, c.fuente, c.altura, medidas, carpeta, c.estilo)
+            r = generador.generar(c.texto, c.forma(), c.altura, medidas, carpeta, c.estilo)
         except ValueError as e:
             raise HTTPException(422, str(e))
         return {**r, "perfil_nombre": nombre}

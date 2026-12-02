@@ -3,6 +3,8 @@ import os
 import tempfile
 import zipfile
 
+import pytest
+
 os.environ.setdefault("SILVER_DATOS", tempfile.mkdtemp())
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -41,6 +43,13 @@ def test_pedido_de_letrero():
     z = zipfile.ZipFile(io.BytesIO(cliente.get(f"/api/pedidos/{p['id']}/descarga").content))
     nombres = z.namelist()
     assert "pieza01_carcasa.stl" in nombres and "pieza01_cubierta.stl" in nombres and "perfil.txt" in nombres
+    assert any(n.startswith("camas/cama01_carcasa") for n in nombres) and "camas/LEEME.txt" in nombres
+    assert [c["parte"] for c in g["resumen"]["camas"]][0] == "carcasa"
+    assert cliente.get(f"/api/lineas/letrero/pedidos/{p['id']}/camas.png").content[:4] == b"\x89PNG"
+    sueltas = cliente.get(f"/api/lineas/letrero/pedidos/{p['id']}/piezas").json()
+    assert "pieza01_carcasa.stl" in sueltas and not any("/" in n for n in sueltas)
+    assert len(cliente.get(f"/api/lineas/letrero/pedidos/{p['id']}/piezas/pieza01_carcasa.stl").content) > 84
+    assert cliente.get(f"/api/lineas/letrero/pedidos/{p['id']}/piezas/..%2Fx.stl").status_code == 404
 
     assert cliente.patch(f"/api/pedidos/{p['id']}", json={"estado": "armando"}).json()["estado"] == "armando"
     assert cliente.patch(f"/api/pedidos/{p['id']}", json={"config": {"fuente": "Comic"}}).status_code == 422
@@ -134,7 +143,7 @@ def test_trazos_delgados_y_revision():
 
 def test_estilo_neon():
     p = generador.Perfil()
-    assert {e["id"] for e in cliente.get("/api/lineas/letrero/estilos").json()} == {"relleno", "neon"}
+    assert {e["id"] for e in cliente.get("/api/lineas/letrero/estilos").json()} == {"relleno", "neon", "perforado", "retro", "doble"}
     d = generador.disenar("Pretty Cutters", "Lobster-Regular", 120, p, "neon")
     assert not any("menos de" in a for a in d["advertencias"])
     for w in d["palabras"]:
@@ -148,3 +157,119 @@ def test_estilo_neon():
     assert r.status_code == 201 and r.json()["config"]["estilo"] == "neon"
     assert cliente.post("/api/pedidos", data={"cliente": "X", "linea": "letrero", "producto": "letrero-chico",
                                               "config": '{"texto": "Hola", "estilo": "otro"}'}).status_code == 422
+
+
+def test_estilo_perforado():
+    p = generador.Perfil()
+    d = generador.disenar("Wa", "Lobster-Regular", 150, p, "perforado")
+    assert all(len(generador._poligonos(w["agujeros"])) > 50 for w in d["palabras"])
+    piezas = generador.construir(d, p)
+    for pz in piezas:
+        montado = dict(pz["montaje"])["frente"]
+        for m in (pz["carcasa"], pz["cubierta"], montado):
+            assert m.status().name == "NoError" and len(m.decompose()) == 1 and m.volume() > 0
+        # el frente se imprime boca abajo (desde z=0) y montado no choca con la tapa
+        assert abs(pz["carcasa"].bounding_box()[2]) < 1e-6
+        assert (montado ^ pz["cubierta"]).volume() < 1e-3
+        assert montado.bounding_box()[5] == p.profundidad
+    # sin agujeros en costados el frente pesa mas (menos huecos)
+    sin = generador.Perfil(perf_costados=0)
+    m0 = generador.construir(generador.disenar("W", "Lobster-Regular", 150, sin, "perforado"), sin)[0]["carcasa"]
+    m1 = generador.construir(generador.disenar("W", "Lobster-Regular", 150, p, "perforado"), p)[0]["carcasa"]
+    assert m0.volume() > m1.volume()
+    r = cliente.get("/api/lineas/letrero/revision", params={"texto": "Wa", "fuente": "Lobster-Regular",
+                                                          "altura": 150, "estilo": "perforado"})
+    assert r.status_code == 200 and r.json()["piezas"] == len(piezas)
+    assert cliente.get("/api/lineas/letrero/perfiles").json()[0]["perf_paso"] == 5
+
+
+
+def test_fuentes_y_cotizacion():
+    detalle = cliente.get("/api/lineas/letrero/fuentes/detalle").json()
+    ids = {f["id"] for f in detalle}
+    assert len(detalle) >= 14 and {"Pacifico-Regular", "BebasNeue-Regular", "DancingScript-Bold"} <= ids
+    assert all(f["nombre"] and f["tipo"] for f in detalle)
+    p = generador.Perfil()
+    for f in ("BebasNeue-Regular", "DancingScript-Bold", "Yellowtail-Regular"):
+        assert generador.disenar("Señal Año", f, 100, p)["piezas"]
+    r = generador.revisar("Pretty Cutters", "Lobster-Regular", 120, p)
+    assert r["gramos"] > 100 and r["filamento_m"] > 10 and 1.5 < r["tira_m"] < 6 and 1 <= r["impresiones"] <= r["piezas"]
+    from app.lineas.letrero import camas
+    assert len(camas.acomodar([(100, 100)] * 4, 220)) == 1 and len(camas.acomodar([(200, 200)] * 3, 220)) == 3
+    assert len(camas.acomodar([(30, 200)] * 6, 220)) == 1  # se giran y caben juntas
+
+
+LOGO = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">
+  <path d="M60 90 C20 60 10 40 25 25 C40 10 55 20 60 30 C65 20 80 10 95 25 C110 40 100 60 60 90 Z" fill="#c00"/>
+  <circle cx="150" cy="50" r="40" fill="black"/><circle cx="150" cy="50" r="22" fill="#fff"/>
+</svg>"""
+
+
+def test_logo_svg():
+    from app.lineas.letrero import logo
+    r = cliente.post("/api/lineas/letrero/logos", files={"archivo": ("logo.svg", LOGO, "image/svg+xml")})
+    assert r.status_code == 201, r.text
+    ident = r.json()["id"]
+    assert cliente.get(f"/api/lineas/letrero/logos/{ident}.svg").status_code == 200
+    assert cliente.get("/api/lineas/letrero/logos/../x.svg").status_code == 404
+    # lo blanco encima del circulo negro es un hueco: queda un aro
+    figuras = logo.formas(ident, 100)[0]
+    assert len(figuras) == 2 and any(len(q.interiors) == 1 for q in figuras)
+    assert max(q.bounds[3] for q in figuras) - min(q.bounds[1] for q in figuras) == pytest.approx(100, abs=0.5)
+    rev = cliente.get("/api/lineas/letrero/revision", params={"texto": "Logo", "logo": ident, "altura": 100}).json()
+    assert rev["piezas"] >= 1 and rev["medidas"].startswith(("2", "1"))
+    assert cliente.post("/api/lineas/letrero/logos", files={"archivo": ("a.svg", b"hola", "image/svg+xml")}).status_code == 422
+    p = cliente.post("/api/pedidos", data={"cliente": "Logo", "linea": "letrero", "producto": "letrero-chico",
+                                           "config": '{"texto": "Cafe", "logo": "%s", "altura": 100}' % ident}).json()
+    assert p["config"]["logo"] == ident
+    assert cliente.post(f"/api/pedidos/{p['id']}/generar").json()["generado"]
+    assert cliente.post("/api/pedidos", data={"cliente": "X", "linea": "letrero", "producto": "letrero-chico",
+                                              "config": '{"logo": "abcdefabcdef"}'}).status_code == 422
+
+
+@pytest.mark.parametrize("estilo", ["retro", "doble"])
+def test_estilos_con_halo(estilo):
+    p = generador.Perfil()
+    d = generador.disenar("Wa", "Lobster-Regular", 150, p, estilo)
+    assert d["estilo"] == estilo and all(w["agujeros"].is_empty for w in d["palabras"])
+    piezas = generador.construir(d, p)
+    for pz in piezas:
+        partes = dict(pz["montaje"])
+        for m in [pz["carcasa"], *partes.values()] + ([pz["cubierta"]] if pz["cubierta"] is not None else []):
+            assert m.status().name == "NoError" and m.volume() > 0
+        # armado: de la pared (z=0) al frente (profundidad), sin piezas encimadas
+        b = [m.bounding_box() for m in partes.values()]
+        assert min(x[2] for x in b) == pytest.approx(0, abs=1e-6)
+        assert max(x[5] for x in b) == pytest.approx(p.profundidad, abs=1e-6)
+        if estilo == "retro":
+            assert pz["cubierta"] is None and pz.get("separadores") is None
+        else:
+            assert (partes["cuerpo"] ^ partes["cubierta"]).volume() < 1e-3
+            assert pz["separadores"] is not None
+            # los separadores encajan en los agujeros del tabique: armados no chocan con el cuerpo
+            assert pz["carcasa"].bounding_box()[2] == pytest.approx(0, abs=1e-6)
+    r = cliente.post("/api/pedidos", data={"cliente": "Halo", "linea": "letrero", "producto": "letrero-chico",
+                                           "config": '{"texto": "Hi", "estilo": "%s"}' % estilo}).json()
+    g = cliente.post(f"/api/pedidos/{r['id']}/generar").json()
+    partes = {c["parte"] for c in g["resumen"]["camas"]}
+    assert partes == ({"frente"} if estilo == "retro" else {"cuerpo", "cubierta", "separadores"})
+    sueltas = cliente.get(f"/api/lineas/letrero/pedidos/{r['id']}/piezas").json()
+    assert sueltas and all(cliente.get(f"/api/lineas/letrero/pedidos/{r['id']}/piezas/{n}").status_code == 200
+                           for n in sueltas)
+
+
+def test_colgador_de_bola():
+    from app.lineas.letrero import colgador
+    p = generador.Perfil()
+    b, s = colgador.bola(p), colgador.soquete(p)
+    for m in (b, s):
+        assert m.status().name == "NoError" and m.volume() > 0
+        assert m.bounding_box()[2] == pytest.approx(0, abs=1e-6)  # se imprime desde la cama
+    # la bola es mas grande que la boca: traba; y la cavidad le deja juego
+    assert colgador.datos(p)["apriete"] == pytest.approx(1.2) and not colgador.datos(p)["avisos"]
+    suelto = generador.Perfil(bola_boca=10.5)
+    assert any("no va a trabar" in a for a in colgador.datos(suelto)["avisos"])
+    pid = cliente.get("/api/lineas/letrero/perfiles").json()[0]["id"]
+    z = zipfile.ZipFile(io.BytesIO(cliente.get(f"/api/lineas/letrero/perfiles/{pid}/colgador-bola",
+                                               params={"cantidad": 3}).content))
+    assert {"bola.stl", "soquete.stl", "cama_3_bolas.stl", "cama_3_soquetes.stl", "LEEME.txt"} <= set(z.namelist())
