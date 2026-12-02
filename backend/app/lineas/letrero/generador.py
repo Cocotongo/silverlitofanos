@@ -116,6 +116,9 @@ class _Aplanar(BasePen):
 
 def letras(texto: str, fuente: str, altura: float) -> list[list[Polygon]]:
     """Devuelve, por palabra, la forma de cada letra en mm (altura = alto de las mayusculas)."""
+    if fuente.startswith("logo:"):  # el logo SVG del cliente en lugar del texto
+        from . import logo
+        return logo.formas(fuente[5:], altura)
     ruta = FUENTES / f"{fuente}.ttf"
     if not ruta.exists():
         raise ValueError(f"Fuente desconocida: {fuente}")

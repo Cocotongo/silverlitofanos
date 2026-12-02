@@ -3,7 +3,7 @@ from dataclasses import fields
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field as PField
@@ -13,7 +13,7 @@ from sqlmodel import Field, Session, SQLModel, select
 from ...nucleo.db import ARCHIVOS, engine, sesion
 from ...nucleo.modelos import Fase, Pedido
 from ..base import Linea, Paso
-from . import generador
+from . import generador, logo
 from .generador import Perfil
 
 
@@ -97,7 +97,15 @@ class ConfigLetrero(BaseModel):
     fuente: str = "Pacifico-Regular"
     altura: float = PField(120, gt=10, le=400)  # alto de las mayusculas, mm
     perfil_id: Optional[int] = None  # None = el primer perfil
-    estilo: str = "relleno"  # relleno | neon
+    estilo: str = "relleno"  # relleno | neon | perforado
+    logo: Optional[str] = None  # id de un logo SVG subido: si va, se usa en lugar del texto
+
+    def forma(self) -> str:
+        return f"logo:{self.logo}" if self.logo else self.fuente
+
+
+def _forma(fuente: str, logo_id: Optional[str]) -> str:
+    return f"logo:{logo_id}" if logo_id else fuente
 
 
 def perfil_de(s: Session, perfil_id: Optional[int]) -> PerfilLed:
@@ -173,11 +181,11 @@ def borrar_perfil(perfil_id: int, s: Session = Depends(sesion)):
 @router.get("/ensayo")
 async def ensayo(texto: str = Query(..., min_length=1, max_length=80), fuente: str = "Pacifico-Regular",
                  altura: float = Query(120, gt=10, le=400), perfil_id: Optional[int] = None,
-                 estilo: str = "relleno", s: Session = Depends(sesion)):
+                 estilo: str = "relleno", logo: Optional[str] = None, s: Session = Depends(sesion)):
     """Vista previa rapida (solo 2D): sirve para probar texto, fuente y tamano antes de crear el pedido."""
     medidas = perfil_de(s, perfil_id).medidas()
     try:
-        png = await run_in_threadpool(generador.ensayo_png, texto, fuente, altura, medidas, estilo)
+        png = await run_in_threadpool(generador.ensayo_png, texto, _forma(fuente, logo), altura, medidas, estilo)
     except ValueError as e:
         raise HTTPException(422, str(e))
     return Response(png, media_type="image/png")
@@ -186,13 +194,32 @@ async def ensayo(texto: str = Query(..., min_length=1, max_length=80), fuente: s
 @router.get("/revision")
 async def revision(texto: str = Query(..., min_length=1, max_length=80), fuente: str = "Pacifico-Regular",
                    altura: float = Query(120, gt=10, le=400), perfil_id: Optional[int] = None,
-                   estilo: str = "relleno", s: Session = Depends(sesion)):
+                   estilo: str = "relleno", logo: Optional[str] = None, s: Session = Depends(sesion)):
     """Medidas, piezas y avisos del diseno, para mostrarlos junto a la vista previa antes de generar."""
     medidas = perfil_de(s, perfil_id).medidas()
     try:
-        return await run_in_threadpool(generador.revisar, texto, fuente, altura, medidas, estilo)
+        return await run_in_threadpool(generador.revisar, texto, _forma(fuente, logo), altura, medidas, estilo)
     except ValueError as e:
         raise HTTPException(422, str(e))
+
+
+@router.post("/logos", status_code=201)
+async def subir_logo(archivo: UploadFile = File(...)):
+    """Guarda el logo SVG del cliente; el id que devuelve va en la config del pedido (campo logo)."""
+    datos = await archivo.read(logo.MAXIMO + 1)
+    try:
+        ident = await run_in_threadpool(logo.guardar, datos)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return {"id": ident, "nombre": archivo.filename or "logo.svg"}
+
+
+@router.get("/logos/{ident}.svg")
+def ver_logo(ident: str):
+    try:
+        return FileResponse(logo.ruta(ident), media_type="image/svg+xml")
+    except ValueError as e:
+        raise HTTPException(404, str(e))
 
 
 @router.get("/perfiles/{perfil_id}/prueba-union")
@@ -283,6 +310,11 @@ class Letrero(Linea):
             raise HTTPException(422, f"Fuente desconocida: {c['fuente']}")
         if c.get("estilo", "relleno") not in generador.ESTILOS:
             raise HTTPException(422, f"Estilo desconocido: {c['estilo']}")
+        if c.get("logo"):
+            try:
+                logo.ruta(c["logo"])
+            except ValueError as e:
+                raise HTTPException(422, str(e))
         return c
 
     def config_inicial(self, producto, extra):
@@ -306,7 +338,7 @@ class Letrero(Linea):
             nombre = perfil.nombre
             medidas = perfil.medidas()
         try:
-            r = generador.generar(c.texto, c.fuente, c.altura, medidas, carpeta, c.estilo)
+            r = generador.generar(c.texto, c.forma(), c.altura, medidas, carpeta, c.estilo)
         except ValueError as e:
             raise HTTPException(422, str(e))
         return {**r, "perfil_nombre": nombre}

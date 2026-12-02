@@ -7,6 +7,8 @@ export interface ConfigLetrero {
   altura: number;
   perfil_id: number | null;
   estilo?: 'relleno' | 'neon' | 'perforado';
+  /** Id de un logo SVG subido: si va, el letrero es el logo y no el texto. */
+  logo?: string | null;
 }
 
 /** Medidas, piezas y avisos del diseño antes de generar. */
@@ -162,6 +164,16 @@ export class LetreroService {
     return `${this.api}/perfiles/${perfilId}/prueba-union?${q}`;
   }
 
+  subirLogo(archivo: File) {
+    const datos = new FormData();
+    datos.append('archivo', archivo);
+    return this.http.post<{ id: string; nombre: string }>(`${this.api}/logos`, datos);
+  }
+
+  urlLogo(id: string) {
+    return `${this.api}/logos/${id}.svg`;
+  }
+
   urlEnsayo(c: Partial<ConfigLetrero>) {
     return `${this.api}/ensayo?${this.params(c)}`;
   }
@@ -173,6 +185,7 @@ export class LetreroService {
       .set('altura', c.altura ?? 120)
       .set('estilo', c.estilo ?? 'relleno');
     if (c.perfil_id) q = q.set('perfil_id', c.perfil_id);
+    if (c.logo) q = q.set('logo', c.logo);
     return q;
   }
 }

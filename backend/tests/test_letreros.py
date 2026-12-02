@@ -3,6 +3,8 @@ import os
 import tempfile
 import zipfile
 
+import pytest
+
 os.environ.setdefault("SILVER_DATOS", tempfile.mkdtemp())
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -194,3 +196,31 @@ def test_fuentes_y_cotizacion():
     from app.lineas.letrero import camas
     assert len(camas.acomodar([(100, 100)] * 4, 220)) == 1 and len(camas.acomodar([(200, 200)] * 3, 220)) == 3
     assert len(camas.acomodar([(30, 200)] * 6, 220)) == 1  # se giran y caben juntas
+
+
+LOGO = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">
+  <path d="M60 90 C20 60 10 40 25 25 C40 10 55 20 60 30 C65 20 80 10 95 25 C110 40 100 60 60 90 Z" fill="#c00"/>
+  <circle cx="150" cy="50" r="40" fill="black"/><circle cx="150" cy="50" r="22" fill="#fff"/>
+</svg>"""
+
+
+def test_logo_svg():
+    from app.lineas.letrero import logo
+    r = cliente.post("/api/lineas/letrero/logos", files={"archivo": ("logo.svg", LOGO, "image/svg+xml")})
+    assert r.status_code == 201, r.text
+    ident = r.json()["id"]
+    assert cliente.get(f"/api/lineas/letrero/logos/{ident}.svg").status_code == 200
+    assert cliente.get("/api/lineas/letrero/logos/../x.svg").status_code == 404
+    # lo blanco encima del circulo negro es un hueco: queda un aro
+    figuras = logo.formas(ident, 100)[0]
+    assert len(figuras) == 2 and any(len(q.interiors) == 1 for q in figuras)
+    assert max(q.bounds[3] for q in figuras) - min(q.bounds[1] for q in figuras) == pytest.approx(100, abs=0.5)
+    rev = cliente.get("/api/lineas/letrero/revision", params={"texto": "Logo", "logo": ident, "altura": 100}).json()
+    assert rev["piezas"] >= 1 and rev["medidas"].startswith(("2", "1"))
+    assert cliente.post("/api/lineas/letrero/logos", files={"archivo": ("a.svg", b"hola", "image/svg+xml")}).status_code == 422
+    p = cliente.post("/api/pedidos", data={"cliente": "Logo", "linea": "letrero", "producto": "letrero-chico",
+                                           "config": '{"texto": "Cafe", "logo": "%s", "altura": 100}' % ident}).json()
+    assert p["config"]["logo"] == ident
+    assert cliente.post(f"/api/pedidos/{p['id']}/generar").json()["generado"]
+    assert cliente.post("/api/pedidos", data={"cliente": "X", "linea": "letrero", "producto": "letrero-chico",
+                                              "config": '{"logo": "abcdefabcdef"}'}).status_code == 422

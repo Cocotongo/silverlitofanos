@@ -13,7 +13,7 @@ type PedidoLetrero = Pedido<ConfigLetrero>;
 
 export const LETRERO_UI: LineaUI = {
   subtitulo: (p) =>
-    `«${p.config['texto']}» · ${String(p.config['fuente']).replace(/-(Regular|Bold)$/, '')}` +
+    `«${p.config['texto']}» · ${p.config['logo'] ? 'logo SVG' : String(p.config['fuente']).replace(/-(Regular|Bold)$/, '')}` +
     (p.config['estilo'] && p.config['estilo'] !== 'relleno'
       ? ' · ' + (ESTILOS_UI.find((e) => e.id === p.config['estilo'])?.titulo ?? '').toLowerCase()
       : ''),
@@ -30,19 +30,43 @@ export const LETRERO_UI: LineaUI = {
   selector: 'app-letrero-campos',
   imports: [FormsModule, EstilosGaleria],
   template: `
-    <div><label>Texto del letrero</label>
-      <input [ngModel]="valor().texto" (change)="poner('texto', $any($event.target).value)" maxlength="80" /></div>
-    <div class="doble">
-      <div>
-        <label>Fuente</label>
-        <select [ngModel]="valor().fuente" (ngModelChange)="poner('fuente', $event)">
-          @for (f of fuentes(); track f.id) { <option [value]="f.id">{{ f.nombre }} · {{ f.tipo }}</option> }
-        </select>
-      </div>
-      <div><label>Alto de letra (mm)</label>
-        <input type="number" min="10" max="400" [ngModel]="valor().altura"
-          (change)="poner('altura', +$any($event.target).value)" /></div>
+    <div class="origen" role="radiogroup" aria-label="Qué lleva el letrero">
+      <button type="button" role="radio" [attr.aria-checked]="!valor().logo" [class.secundario]="!!valor().logo"
+        (click)="poner('logo', null)">Texto</button>
+      <button type="button" role="radio" [attr.aria-checked]="!!valor().logo" [class.secundario]="!valor().logo"
+        (click)="usarLogo()">Logo SVG</button>
     </div>
+    @if (modoLogo()) {
+      <div class="logo">
+        @if (valor().logo) { <img [src]="urlLogo(valor().logo!)" alt="Logo del cliente" /> }
+        <div>
+          <label class="boton secundario">{{ valor().logo ? 'Cambiar logo' : 'Elegir archivo .svg' }}
+            <input type="file" accept=".svg,image/svg+xml" (change)="subirLogo($event)" hidden /></label>
+          <small>{{ errorLogo() || 'Figuras rellenas = letra; lo blanco encima = hueco. El texto en el SVG debe ir convertido a curvas.' }}</small>
+        </div>
+      </div>
+      <div class="doble">
+        <div><label>Nombre (para la lista)</label>
+          <input [ngModel]="valor().texto" (change)="poner('texto', $any($event.target).value)" maxlength="80" /></div>
+        <div><label>Alto del logo (mm)</label>
+          <input type="number" min="10" max="400" [ngModel]="valor().altura"
+            (change)="poner('altura', +$any($event.target).value)" /></div>
+      </div>
+    } @else {
+      <div><label>Texto del letrero</label>
+        <input [ngModel]="valor().texto" (change)="poner('texto', $any($event.target).value)" maxlength="80" /></div>
+      <div class="doble">
+        <div>
+          <label>Fuente</label>
+          <select [ngModel]="valor().fuente" (ngModelChange)="poner('fuente', $event)">
+            @for (f of fuentes(); track f.id) { <option [value]="f.id">{{ f.nombre }} · {{ f.tipo }}</option> }
+          </select>
+        </div>
+        <div><label>Alto de letra (mm)</label>
+          <input type="number" min="10" max="400" [ngModel]="valor().altura"
+            (change)="poner('altura', +$any($event.target).value)" /></div>
+      </div>
+    }
     <div>
       <label>Estilo</label>
       <app-estilos-galeria [valor]="valor().estilo ?? 'relleno'" (elegir)="poner('estilo', $event)" />
@@ -59,6 +83,14 @@ export const LETRERO_UI: LineaUI = {
   styles: `
     :host { display: grid; gap: 12px; }
     .doble { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .origen { display: flex; gap: 6px; }
+    .origen button { padding: 5px 14px; font-size: .85rem; }
+    .logo { display: flex; gap: 10px; align-items: center; }
+    .logo img { width: 72px; height: 72px; object-fit: contain; background: #fff; border: 1px solid var(--borde); border-radius: 8px; }
+    .logo > div { display: grid; gap: 4px; }
+    .logo small { color: var(--suave); font-size: .75rem; }
+    .boton { display: inline-block; cursor: pointer; padding: 6px 12px; border-radius: 8px; font-size: .85rem;
+      border: 1px solid var(--borde); margin: 0; width: fit-content; }
   `,
 })
 export class LetreroCampos {
@@ -69,9 +101,36 @@ export class LetreroCampos {
   fuentes = toSignal(this.servicio.fuentesDetalle(), { initialValue: [] });
   perfiles = toSignal(this.servicio.perfiles(), { initialValue: [] });
 
+  /** Se queda en «Logo» aunque todavia no se suba el archivo. */
+  private quiereLogo = signal(false);
+  modoLogo = computed(() => this.quiereLogo() || !!this.valor().logo);
+  errorLogo = signal('');
+  urlLogo = (id: string) => this.servicio.urlLogo(id);
+
   poner<K extends keyof ConfigLetrero>(campo: K, v: ConfigLetrero[K]) {
+    if (campo === 'logo' && !v) this.quiereLogo.set(false);
     if (v === this.valor()[campo]) return;
     this.cambio.emit({ [campo]: v } as Partial<ConfigLetrero>);
+  }
+
+  usarLogo() {
+    this.quiereLogo.set(true);
+  }
+
+  subirLogo(ev: Event) {
+    const entrada = ev.target as HTMLInputElement;
+    const archivo = entrada.files?.[0];
+    entrada.value = '';
+    if (!archivo) return;
+    this.errorLogo.set('');
+    this.servicio.subirLogo(archivo).subscribe({
+      next: (l) => {
+        const nombre = archivo.name.replace(/\.svg$/i, '');
+        const texto = this.valor().logo || this.valor().texto === 'SilVer' ? nombre : this.valor().texto;
+        this.cambio.emit({ logo: l.id, texto: texto || 'Logo' });
+      },
+      error: (e) => this.errorLogo.set(typeof e.error?.detail === 'string' ? e.error.detail : 'No se pudo subir el logo'),
+    });
   }
 }
 
