@@ -51,7 +51,7 @@ class Perfil:
     cola_largo: float = 5.0        # cuanto entra en la otra pieza (0 = sin cola de milano)
     cola_cuello: float = 4.0       # ancho en la linea del corte
     cola_cabeza: float = 6.0       # ancho al fondo
-    cola_holgura: float = 0.2      # juego por lado entre macho y hembra
+    cola_holgura: float = 0.15     # juego por lado entre macho y hembra (prueba en PLA: 0.15 quedo justa)
     cola_alto: float = 25.0        # desde la parte de atras; no llega al frente para que no se vea
     # estilo perforado: letra caja hueca con agujeritos en el frente y los costados
     perf_agujero: float = 2.5      # lado de cada agujero cuadrado

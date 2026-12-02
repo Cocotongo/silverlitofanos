@@ -43,7 +43,7 @@ class PerfilLed(SQLModel, table=True):
     cola_largo: float = Field(default=5.0, ge=0)
     cola_cuello: float = Field(default=4.0, gt=0)
     cola_cabeza: float = Field(default=6.0, gt=0)
-    cola_holgura: float = Field(default=0.2, ge=0)
+    cola_holgura: float = Field(default=0.15, ge=0)
     cola_alto: float = Field(default=25.0, gt=0)
     perf_agujero: float = Field(default=2.5, gt=0)
     perf_paso: float = Field(default=5.0, gt=0)
