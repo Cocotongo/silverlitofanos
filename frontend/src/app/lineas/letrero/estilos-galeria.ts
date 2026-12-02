@@ -9,6 +9,8 @@ export const ESTILOS_UI: { id: Estilo; titulo: string; detalle: string }[] = [
   { id: 'relleno', titulo: 'Relleno', detalle: 'Toda la letra se ilumina' },
   { id: 'neon', titulo: 'Neón', detalle: 'Tubo parejo que sigue el trazo' },
   { id: 'perforado', titulo: 'Perforado', detalle: 'Caja con agujeritos de luz' },
+  { id: 'retro', titulo: 'Retroiluminado', detalle: 'Frente opaco, halo en la pared' },
+  { id: 'doble', titulo: 'LED doble', detalle: 'Frente iluminado y halo' },
 ];
 
 /** Tarjetas con un dibujo del corte de cada estilo, para elegir viendo y no leyendo. */
@@ -40,6 +42,25 @@ export const ESTILOS_UI: { id: Estilo; titulo: string; detalle: string }[] = [
                 <rect class="luz" x="68" y="46" width="12" height="4" rx="1" />
                 @for (x of agujeros; track x) { <rect class="hueco" [attr.x]="x" y="8" width="3" height="3" /> }
               }
+              @case ('retro') {
+                <path class="halo" d="M14 36 H86 L94 58 H6 Z" />
+                <rect class="muro" x="4" y="58" width="92" height="4" />
+                <path class="pieza" d="M14 10 H86 V36 H83 V13 H17 V36 H14 Z" />
+                <rect class="pieza" x="47" y="13" width="6" height="45" />
+                <rect class="luz" x="22" y="13" width="12" height="4" rx="1" />
+                <rect class="luz" x="66" y="13" width="12" height="4" rx="1" />
+              }
+              @case ('doble') {
+                <path class="halo" d="M14 40 H86 L94 58 H6 Z" />
+                <rect class="muro" x="4" y="58" width="92" height="4" />
+                <rect class="brillo" x="17" y="12" width="66" height="16" />
+                <path class="pieza" d="M14 12 H17 V28 H83 V12 H86 V40 H83 V31 H17 V40 H14 Z" />
+                <rect class="cubierta" x="14" y="8" width="72" height="4" />
+                <rect class="luz" x="44" y="24" width="12" height="4" rx="1" />
+                <rect class="luz" x="44" y="31" width="12" height="4" rx="1" />
+                <rect class="pieza" x="24" y="40" width="6" height="18" />
+                <rect class="pieza" x="70" y="40" width="6" height="18" />
+              }
             }
           </svg>
           <strong>{{ e.titulo }}</strong>
@@ -49,7 +70,7 @@ export const ESTILOS_UI: { id: Estilo; titulo: string; detalle: string }[] = [
     </div>
   `,
   styles: `
-    .galeria { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .galeria { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; }
     button { display: grid; gap: 2px; justify-items: center; padding: 8px 6px; background: var(--panel);
       color: var(--texto); border: 1px solid var(--borde); border-radius: 10px; text-align: center; font-weight: 400; }
     button:hover { background: var(--panel); border-color: var(--acento); }
@@ -63,6 +84,8 @@ export const ESTILOS_UI: { id: Estilo; titulo: string; detalle: string }[] = [
     .brillo { fill: #ffe7b5; }
     .luz { fill: #f5b82e; }
     .hueco { fill: #ffd77a; }
+    .halo { fill: #ffd77a; opacity: .45; }
+    .muro { fill: #9a948c; }
   `,
 })
 export class EstilosGaleria {

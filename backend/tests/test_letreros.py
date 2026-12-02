@@ -143,7 +143,7 @@ def test_trazos_delgados_y_revision():
 
 def test_estilo_neon():
     p = generador.Perfil()
-    assert {e["id"] for e in cliente.get("/api/lineas/letrero/estilos").json()} == {"relleno", "neon", "perforado"}
+    assert {e["id"] for e in cliente.get("/api/lineas/letrero/estilos").json()} == {"relleno", "neon", "perforado", "retro", "doble"}
     d = generador.disenar("Pretty Cutters", "Lobster-Regular", 120, p, "neon")
     assert not any("menos de" in a for a in d["advertencias"])
     for w in d["palabras"]:
@@ -165,12 +165,13 @@ def test_estilo_perforado():
     assert all(len(generador._poligonos(w["agujeros"])) > 50 for w in d["palabras"])
     piezas = generador.construir(d, p)
     for pz in piezas:
-        for m in (pz["carcasa"], pz["cubierta"], pz["montado"]):
+        montado = dict(pz["montaje"])["frente"]
+        for m in (pz["carcasa"], pz["cubierta"], montado):
             assert m.status().name == "NoError" and len(m.decompose()) == 1 and m.volume() > 0
         # el frente se imprime boca abajo (desde z=0) y montado no choca con la tapa
         assert abs(pz["carcasa"].bounding_box()[2]) < 1e-6
-        assert (pz["montado"] ^ pz["cubierta"]).volume() < 1e-3
-        assert pz["montado"].bounding_box()[5] == p.profundidad
+        assert (montado ^ pz["cubierta"]).volume() < 1e-3
+        assert montado.bounding_box()[5] == p.profundidad
     # sin agujeros en costados el frente pesa mas (menos huecos)
     sin = generador.Perfil(perf_costados=0)
     m0 = generador.construir(generador.disenar("W", "Lobster-Regular", 150, sin, "perforado"), sin)[0]["carcasa"]
@@ -224,3 +225,34 @@ def test_logo_svg():
     assert cliente.post(f"/api/pedidos/{p['id']}/generar").json()["generado"]
     assert cliente.post("/api/pedidos", data={"cliente": "X", "linea": "letrero", "producto": "letrero-chico",
                                               "config": '{"logo": "abcdefabcdef"}'}).status_code == 422
+
+
+@pytest.mark.parametrize("estilo", ["retro", "doble"])
+def test_estilos_con_halo(estilo):
+    p = generador.Perfil()
+    d = generador.disenar("Wa", "Lobster-Regular", 150, p, estilo)
+    assert d["estilo"] == estilo and all(w["agujeros"].is_empty for w in d["palabras"])
+    piezas = generador.construir(d, p)
+    for pz in piezas:
+        partes = dict(pz["montaje"])
+        for m in [pz["carcasa"], *partes.values()] + ([pz["cubierta"]] if pz["cubierta"] is not None else []):
+            assert m.status().name == "NoError" and m.volume() > 0
+        # armado: de la pared (z=0) al frente (profundidad), sin piezas encimadas
+        b = [m.bounding_box() for m in partes.values()]
+        assert min(x[2] for x in b) == pytest.approx(0, abs=1e-6)
+        assert max(x[5] for x in b) == pytest.approx(p.profundidad, abs=1e-6)
+        if estilo == "retro":
+            assert pz["cubierta"] is None and pz.get("separadores") is None
+        else:
+            assert (partes["cuerpo"] ^ partes["cubierta"]).volume() < 1e-3
+            assert pz["separadores"] is not None
+            # los separadores encajan en los agujeros del tabique: armados no chocan con el cuerpo
+            assert pz["carcasa"].bounding_box()[2] == pytest.approx(0, abs=1e-6)
+    r = cliente.post("/api/pedidos", data={"cliente": "Halo", "linea": "letrero", "producto": "letrero-chico",
+                                           "config": '{"texto": "Hi", "estilo": "%s"}' % estilo}).json()
+    g = cliente.post(f"/api/pedidos/{r['id']}/generar").json()
+    partes = {c["parte"] for c in g["resumen"]["camas"]}
+    assert partes == ({"frente"} if estilo == "retro" else {"cuerpo", "cubierta", "separadores"})
+    sueltas = cliente.get(f"/api/lineas/letrero/pedidos/{r['id']}/piezas").json()
+    assert sueltas and all(cliente.get(f"/api/lineas/letrero/pedidos/{r['id']}/piezas/{n}").status_code == 200
+                           for n in sueltas)

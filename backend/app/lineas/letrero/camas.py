@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 from . import generador as g
 
 SEPARACION = 5.0  # mm entre piezas y al borde
+PARTES = ("carcasa", "cubierta", "separadores")  # cada una va en sus propias camas
 
 
 def _huella(m: Manifold):
@@ -69,11 +70,14 @@ def _colocar(m: Manifold, x: float, y: float, girada: bool) -> Manifold:
 def camas_de(piezas: list[dict], cama: float, nombres=("carcasa", "cubierta")) -> list[dict]:
     """Arma las camas: por cada tipo de parte, sus piezas acomodadas en uno o varios STL."""
     salida = []
-    for clave, nombre in zip(("carcasa", "cubierta"), nombres):
-        partes = [pz[clave] for pz in piezas]
+    for clave, nombre in zip(PARTES, nombres):
+        con = [pz for pz in piezas if pz.get(clave) is not None]
+        partes = [pz[clave] for pz in con]
+        if not partes:
+            continue
         for k, lista in enumerate(acomodar([_huella(m) for m in partes], cama), 1):
             colocadas = [_colocar(partes[e["i"]], e["x"], e["y"], e["girada"]) for e in lista]
-            salida.append({"nombre": nombre, "parte": nombre, "piezas": [piezas[e["i"]]["n"] for e in lista],
+            salida.append({"nombre": nombre, "parte": nombre, "piezas": [con[e["i"]]["n"] for e in lista],
                            "malla": Manifold.compose(colocadas)})
     return salida
 

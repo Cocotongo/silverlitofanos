@@ -6,7 +6,7 @@ export interface ConfigLetrero {
   fuente: string;
   altura: number;
   perfil_id: number | null;
-  estilo?: 'relleno' | 'neon' | 'perforado';
+  estilo?: 'relleno' | 'neon' | 'perforado' | 'retro' | 'doble';
   /** Id de un logo SVG subido: si va, el letrero es el logo y no el texto. */
   logo?: string | null;
 }
@@ -57,6 +57,10 @@ export interface PerfilLed {
   perf_frente: number;
   perf_tapa: number;
   perf_costados: number;
+  retro_separacion: number;
+  retro_poste: number;
+  retro_perno: number;
+  retro_cubierta: number;
 }
 
 /** Campos del perfil agrupados para la pantalla de edición. */
@@ -118,6 +122,15 @@ export const CAMPOS_PERFIL: { grupo: string; campos: { id: keyof PerfilLed; text
       { id: 'perf_frente', texto: 'Grosor del frente' },
       { id: 'perf_tapa', texto: 'Grosor de la tapa trasera' },
       { id: 'perf_costados', texto: 'Agujeros en costados (1 = sí, 0 = no)', unidad: '' },
+    ],
+  },
+  {
+    grupo: 'Retroiluminado y LED doble (usan pared y frente de arriba)',
+    campos: [
+      { id: 'retro_separacion', texto: 'Separación de la pared (halo)' },
+      { id: 'retro_poste', texto: 'Diámetro de postes y separadores' },
+      { id: 'retro_perno', texto: 'Agujero del perno / espiga' },
+      { id: 'retro_cubierta', texto: 'Grosor de la cubierta traslúcida (LED doble)' },
     ],
   },
 ];

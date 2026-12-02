@@ -52,6 +52,10 @@ class PerfilLed(SQLModel, table=True):
     perf_frente: float = Field(default=1.6, gt=0)
     perf_tapa: float = Field(default=2.0, gt=0)
     perf_costados: float = Field(default=1.0, ge=0, le=1)
+    retro_separacion: float = Field(default=20.0, gt=0)
+    retro_poste: float = Field(default=10.0, gt=0)
+    retro_perno: float = Field(default=4.0, gt=0)
+    retro_cubierta: float = Field(default=1.2, gt=0)
 
     def medidas(self) -> Perfil:
         return Perfil(**{f.name: getattr(self, f.name) for f in fields(Perfil)})
@@ -90,6 +94,10 @@ class PerfilLedDatos(SQLModel):
     perf_frente: Optional[float] = PField(default=None, gt=0)
     perf_tapa: Optional[float] = PField(default=None, gt=0)
     perf_costados: Optional[float] = PField(default=None, ge=0, le=1)
+    retro_separacion: Optional[float] = PField(default=None, gt=0)
+    retro_poste: Optional[float] = PField(default=None, gt=0)
+    retro_perno: Optional[float] = PField(default=None, gt=0)
+    retro_cubierta: Optional[float] = PField(default=None, gt=0)
 
 
 class ConfigLetrero(BaseModel):
@@ -97,7 +105,7 @@ class ConfigLetrero(BaseModel):
     fuente: str = "Pacifico-Regular"
     altura: float = PField(120, gt=10, le=400)  # alto de las mayusculas, mm
     perfil_id: Optional[int] = None  # None = el primer perfil
-    estilo: str = "relleno"  # relleno | neon | perforado
+    estilo: str = "relleno"  # relleno | neon | perforado | retro | doble
     logo: Optional[str] = None  # id de un logo SVG subido: si va, se usa en lugar del texto
 
     def forma(self) -> str:
@@ -263,11 +271,13 @@ def imagen_camas(pedido_id: int, s: Session = Depends(sesion)):
 
 @router.get("/pedidos/{pedido_id}/piezas")
 def lista_piezas(pedido_id: int, s: Session = Depends(sesion)):
-    """Los STL sueltos del pedido (sin las camas), para la vista 3D."""
+    """Las piezas como quedan armadas (carpeta montaje del ZIP), para la vista 3D."""
     import zipfile
     ruta = ARCHIVOS / _pedido_letrero(s, pedido_id).carpeta / "letrero.zip"
     with zipfile.ZipFile(ruta) as z:
-        return [n for n in z.namelist() if n.endswith(".stl") and "/" not in n]
+        armadas = [n[len("montaje/"):] for n in z.namelist() if n.startswith("montaje/") and n.endswith(".stl")]
+        # pedidos generados antes de la carpeta montaje: las piezas sueltas
+        return armadas or [n for n in z.namelist() if n.endswith(".stl") and "/" not in n]
 
 
 @router.get("/pedidos/{pedido_id}/piezas/{nombre}")
@@ -275,9 +285,12 @@ def pieza_stl(pedido_id: int, nombre: str, s: Session = Depends(sesion)):
     import zipfile
     ruta = ARCHIVOS / _pedido_letrero(s, pedido_id).carpeta / "letrero.zip"
     with zipfile.ZipFile(ruta) as z:
-        if nombre not in z.namelist() or "/" in nombre or not nombre.endswith(".stl"):
+        if "/" in nombre or not nombre.endswith(".stl"):
             raise HTTPException(404, "Pieza no encontrada")
-        return Response(z.read(nombre), media_type="model/stl")
+        for n in (f"montaje/{nombre}", nombre):
+            if n in z.namelist():
+                return Response(z.read(n), media_type="model/stl")
+        raise HTTPException(404, "Pieza no encontrada")
 
 
 class Letrero(Linea):

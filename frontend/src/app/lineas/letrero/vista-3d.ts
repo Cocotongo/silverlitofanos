@@ -5,8 +5,8 @@ import { firstValueFrom } from 'rxjs';
 type Three = typeof import('three');
 
 /**
- * Vista 3D del letrero generado, con un control de «montaje» que separa las cubiertas (o los frentes)
- * de las carcasas para ver como se arma. three.js se carga solo cuando se abre esta vista.
+ * Vista 3D del letrero generado (las piezas como quedan armadas), con un control de «montaje» que
+ * separa las cubiertas (o los frentes) de lo que va contra la pared para ver como se arma. three.js se carga solo cuando se abre esta vista.
  */
 @Component({
   selector: 'app-letrero-3d',
@@ -19,7 +19,7 @@ type Three = typeof import('three');
     <div #lienzo class="lienzo">
       @if (estado()) { <p class="estado">{{ estado() }}</p> }
     </div>
-    <p class="nota">Arrastra para girar, rueda para acercar. Gris = carcasa o frente, crema = cubierta o tapa.</p>
+    <p class="nota">Arrastra para girar, rueda para acercar. Gris = pieza impresa, crema = cubierta o tapa.</p>
   `,
   styles: `
     :host { display: grid; gap: 6px; }
@@ -35,8 +35,6 @@ type Three = typeof import('three');
 export class Letrero3D implements OnDestroy {
   private http = inject(HttpClient);
   pedidoId = input.required<number>();
-  profundidad = input(50);
-  estilo = input<string>('relleno');
   version = input(0);
   montaje = signal(40);
   estado = signal('Cargando piezas…');
@@ -99,8 +97,6 @@ export class Letrero3D implements OnDestroy {
       escena.add(grupo);
       this.encima = [];
       const cargador = new STLLoader();
-      const perforado = this.estilo() === 'perforado';
-      const D = this.profundidad();
       await Promise.all(
         nombres.map(async (n) => {
           const datos = await firstValueFrom(this.http.get(`${base}/${encodeURIComponent(n)}`, { responseType: 'arraybuffer' }));
@@ -112,14 +108,8 @@ export class Letrero3D implements OnDestroy {
             geo,
             new T.MeshStandardMaterial({ color: crema ? '#f3e7cf' : '#55524d', roughness: 0.7, metalness: 0.05 }),
           );
-          if (perforado && n.includes('frente')) {
-            // el frente viene boca abajo para imprimir: se voltea a como queda puesto
-            malla.rotation.x = Math.PI;
-            malla.userData['zBase'] = D;
-          } else {
-            malla.userData['zBase'] = 0;
-          }
-          malla.position.z = malla.userData['zBase'] as number;
+          // las piezas llegan como quedan armadas (la pared en z = 0)
+          malla.userData['zBase'] = 0;
           if (arriba) this.encima.push(malla);
           grupo.add(malla);
         }),
@@ -158,8 +148,14 @@ export class Letrero3D implements OnDestroy {
     if (!T || !this.grupo || !this.camara || !this.controles) return;
     const caja = new T.Box3().setFromObject(this.grupo);
     const centro = caja.getCenter(new T.Vector3());
-    const tam = caja.getSize(new T.Vector3()).length();
-    this.camara.position.set(centro.x + tam * 0.15, centro.y - tam * 0.75, centro.z + tam * 0.55);
+    // que quepa toda la esfera que envuelve al letrero, con el angulo de vision mas cerrado
+    const radio = caja.getSize(new T.Vector3()).length() / 2;
+    const c = this.camara;
+    const vertical = (c.fov * Math.PI) / 180;
+    const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * c.aspect);
+    const dist = (radio / Math.sin(Math.min(vertical, horizontal) / 2)) * 0.8;
+    const dir = new T.Vector3(0.15, -0.75, 0.55).normalize().multiplyScalar(dist);
+    c.position.copy(centro).add(dir);
     this.controles.target.copy(centro);
     this.controles.update();
     this.render?.();

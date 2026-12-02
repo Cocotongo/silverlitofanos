@@ -74,7 +74,7 @@ def _agujeros_costado(forma, caja, alto, p) -> list[Manifold]:
     return huecos
 
 
-def disenar(texto, fuente, altura, p) -> dict:
+def disenar(texto, fuente, altura, p, estilo="perforado") -> dict:
     """Diseno 2D: una pieza por letra o grupo de letras que se tocan (cortada si no cabe en la cama)."""
     advertencias, palabras, piezas = [], [], []
     n_delgados = 0
@@ -87,7 +87,7 @@ def disenar(texto, fuente, altura, p) -> dict:
         delgado = g.delgados(interior, p) if not interior.is_empty else letra
         n_delgados += len(g._poligonos(delgado))
         w = {"canal": letra, "contorno": letra, "tuneles": Polygon(), "delgado": delgado,
-             "agujeros": agujeros_frente(letra.buffer(-(p.perf_pared + 1.0)), p)}
+             "agujeros": agujeros_frente(letra.buffer(-(p.perf_pared + 1.0)), p) if estilo == "perforado" else Polygon()}
         palabras.append(w)
         for grupo in sorted(g._poligonos(letra), key=lambda q: q.bounds[0]):
             b = grupo.bounds
@@ -109,7 +109,7 @@ def disenar(texto, fuente, altura, p) -> dict:
         advertencias.append(f"{n_delgados} zona{'s' if n_delgados > 1 else ''} de la letra no deja{'n' if n_delgados > 1 else ''} "
                             f"{p.ancho_minimo:g} mm por dentro para la tira (en rojo): sube el alto de letra o usa otra fuente")
     return {"palabras": palabras, "piezas": piezas, "advertencias": list(dict.fromkeys(advertencias)),
-            "estilo": "perforado"}
+            "estilo": estilo}
 
 
 def construir(d: dict, p) -> list[dict]:
@@ -135,5 +135,5 @@ def construir(d: dict, p) -> list[dict]:
         # `frente` se armo con el frente en z=0 mirando hacia abajo: para imprimir se refleja en Y
         # (asi, al voltearlo, la letra se lee derecha); `montado` es como queda puesta sobre la tapa
         salida.append({"n": i, "carcasa": frente.mirror([0, 1, 0]), "cubierta": tapa, "contorno": forma,
-                       "montado": frente.mirror([0, 0, 1]).translate([0, 0, p.profundidad])})
+                       "montaje": [("tapa", tapa), ("frente", frente.mirror([0, 0, 1]).translate([0, 0, p.profundidad]))]})
     return salida

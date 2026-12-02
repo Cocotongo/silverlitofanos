@@ -104,7 +104,7 @@ def poligonos(svg) -> Polygon:
 def formas(ident: str, altura: float) -> list[list[Polygon]]:
     """El logo como una sola «palabra», escalado a `altura` mm de alto y con la Y hacia arriba."""
     union = poligonos(_svg(ruta(ident).read_bytes()))
-    x0, y0, x1, y1 = union.bounds
+    x0, y0, _, y1 = union.bounds
     esc = altura / max(y1 - y0, 1e-6)
     forma = affinity.scale(affinity.translate(union, -x0, -y1), esc, -esc, origin=(0, 0))
     forma = forma.simplify(0.05).buffer(0)

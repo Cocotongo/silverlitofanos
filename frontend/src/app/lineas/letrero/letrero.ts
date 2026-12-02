@@ -250,8 +250,7 @@ const LEYENDA = 'Azul = cortes y colas de milano · rojo = trazos donde no cabe 
     }
     @switch (p.generado ? vista() : 'previa') {
       @case ('3d') {
-        <app-letrero-3d [pedidoId]="p.id" [version]="version()" [estilo]="p.config.estilo ?? 'relleno'"
-          [profundidad]="p.resumen['perfil']?.profundidad ?? 50" />
+        <app-letrero-3d [pedidoId]="p.id" [version]="version()" />
       }
       @case ('camas') {
         <figure>
