@@ -44,10 +44,17 @@ export interface PerfilLed {
   cola_cabeza: number;
   cola_holgura: number;
   cola_alto: number;
+  perf_agujero: number;
+  perf_paso: number;
+  perf_angulo: number;
+  perf_pared: number;
+  perf_frente: number;
+  perf_tapa: number;
+  perf_costados: number;
 }
 
 /** Campos del perfil agrupados para la pantalla de edición. */
-export const CAMPOS_PERFIL: { grupo: string; campos: { id: keyof PerfilLed; texto: string }[] }[] = [
+export const CAMPOS_PERFIL: { grupo: string; campos: { id: keyof PerfilLed; texto: string; unidad?: string }[] }[] = [
   {
     grupo: 'Tira LED (depende del proveedor)',
     campos: [
@@ -93,6 +100,18 @@ export const CAMPOS_PERFIL: { grupo: string; campos: { id: keyof PerfilLed; text
       { id: 'cola_cabeza', texto: 'Ancho al fondo' },
       { id: 'cola_holgura', texto: 'Holgura por lado' },
       { id: 'cola_alto', texto: 'Alto desde atrás' },
+    ],
+  },
+  {
+    grupo: 'Estilo perforado (letra caja con agujeritos)',
+    campos: [
+      { id: 'perf_agujero', texto: 'Lado de cada agujero' },
+      { id: 'perf_paso', texto: 'Distancia entre agujeros' },
+      { id: 'perf_angulo', texto: 'Giro de la rejilla (45 = rombos)', unidad: '°' },
+      { id: 'perf_pared', texto: 'Pared de la caja' },
+      { id: 'perf_frente', texto: 'Grosor del frente' },
+      { id: 'perf_tapa', texto: 'Grosor de la tapa trasera' },
+      { id: 'perf_costados', texto: 'Agujeros en costados (1 = sí, 0 = no)', unidad: '' },
     ],
   },
 ];

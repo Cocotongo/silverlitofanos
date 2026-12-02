@@ -134,7 +134,7 @@ def test_trazos_delgados_y_revision():
 
 def test_estilo_neon():
     p = generador.Perfil()
-    assert {e["id"] for e in cliente.get("/api/lineas/letrero/estilos").json()} == {"relleno", "neon"}
+    assert {e["id"] for e in cliente.get("/api/lineas/letrero/estilos").json()} == {"relleno", "neon", "perforado"}
     d = generador.disenar("Pretty Cutters", "Lobster-Regular", 120, p, "neon")
     assert not any("menos de" in a for a in d["advertencias"])
     for w in d["palabras"]:
@@ -148,3 +148,26 @@ def test_estilo_neon():
     assert r.status_code == 201 and r.json()["config"]["estilo"] == "neon"
     assert cliente.post("/api/pedidos", data={"cliente": "X", "linea": "letrero", "producto": "letrero-chico",
                                               "config": '{"texto": "Hola", "estilo": "otro"}'}).status_code == 422
+
+
+def test_estilo_perforado():
+    p = generador.Perfil()
+    d = generador.disenar("Wa", "Lobster-Regular", 150, p, "perforado")
+    assert all(len(generador._poligonos(w["agujeros"])) > 50 for w in d["palabras"])
+    piezas = generador.construir(d, p)
+    for pz in piezas:
+        for m in (pz["carcasa"], pz["cubierta"], pz["montado"]):
+            assert m.status().name == "NoError" and len(m.decompose()) == 1 and m.volume() > 0
+        # el frente se imprime boca abajo (desde z=0) y montado no choca con la tapa
+        assert abs(pz["carcasa"].bounding_box()[2]) < 1e-6
+        assert (pz["montado"] ^ pz["cubierta"]).volume() < 1e-3
+        assert pz["montado"].bounding_box()[5] == p.profundidad
+    # sin agujeros en costados el frente pesa mas (menos huecos)
+    sin = generador.Perfil(perf_costados=0)
+    m0 = generador.construir(generador.disenar("W", "Lobster-Regular", 150, sin, "perforado"), sin)[0]["carcasa"]
+    m1 = generador.construir(generador.disenar("W", "Lobster-Regular", 150, p, "perforado"), p)[0]["carcasa"]
+    assert m0.volume() > m1.volume()
+    r = cliente.get("/api/lineas/letrero/revision", params={"texto": "Wa", "fuente": "Lobster-Regular",
+                                                          "altura": 150, "estilo": "perforado"})
+    assert r.status_code == 200 and r.json()["piezas"] == len(piezas)
+    assert cliente.get("/api/lineas/letrero/perfiles").json()[0]["perf_paso"] == 5

@@ -30,7 +30,7 @@ import { CAMPOS_PERFIL, LetreroService, PerfilLed } from './letrero.service';
           <div class="rejilla">
             @for (c of g.campos; track c.id) {
               <div>
-                <label>{{ c.texto }} (mm)</label>
+                <label>{{ c.texto }}{{ c.unidad === '' ? '' : ' (' + (c.unidad ?? 'mm') + ')' }}</label>
                 <input type="number" step="0.1" min="0" [name]="c.id" [(ngModel)]="$any(p)[c.id]" required />
               </div>
             }

@@ -45,6 +45,13 @@ class PerfilLed(SQLModel, table=True):
     cola_cabeza: float = Field(default=6.0, gt=0)
     cola_holgura: float = Field(default=0.2, ge=0)
     cola_alto: float = Field(default=25.0, gt=0)
+    perf_agujero: float = Field(default=2.5, gt=0)
+    perf_paso: float = Field(default=5.0, gt=0)
+    perf_angulo: float = Field(default=45.0, ge=0, le=90)
+    perf_pared: float = Field(default=1.6, gt=0)
+    perf_frente: float = Field(default=1.6, gt=0)
+    perf_tapa: float = Field(default=2.0, gt=0)
+    perf_costados: float = Field(default=1.0, ge=0, le=1)
 
     def medidas(self) -> Perfil:
         return Perfil(**{f.name: getattr(self, f.name) for f in fields(Perfil)})
@@ -76,6 +83,13 @@ class PerfilLedDatos(SQLModel):
     cola_cabeza: Optional[float] = PField(default=None, gt=0)
     cola_holgura: Optional[float] = PField(default=None, ge=0)
     cola_alto: Optional[float] = PField(default=None, gt=0)
+    perf_agujero: Optional[float] = PField(default=None, gt=0)
+    perf_paso: Optional[float] = PField(default=None, gt=0)
+    perf_angulo: Optional[float] = PField(default=None, ge=0, le=90)
+    perf_pared: Optional[float] = PField(default=None, gt=0)
+    perf_frente: Optional[float] = PField(default=None, gt=0)
+    perf_tapa: Optional[float] = PField(default=None, gt=0)
+    perf_costados: Optional[float] = PField(default=None, ge=0, le=1)
 
 
 class ConfigLetrero(BaseModel):

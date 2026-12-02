@@ -53,6 +53,14 @@ class Perfil:
     cola_cabeza: float = 6.0       # ancho al fondo
     cola_holgura: float = 0.2      # juego por lado entre macho y hembra
     cola_alto: float = 25.0        # desde la parte de atras; no llega al frente para que no se vea
+    # estilo perforado: letra caja hueca con agujeritos en el frente y los costados
+    perf_agujero: float = 2.5      # lado de cada agujero cuadrado
+    perf_paso: float = 5.0         # distancia entre centros de agujeros
+    perf_angulo: float = 45.0      # giro de la rejilla (45 = rombos)
+    perf_pared: float = 1.6        # pared de la caja
+    perf_frente: float = 1.6       # grosor del frente perforado
+    perf_tapa: float = 2.0         # grosor de la tapa trasera
+    perf_costados: float = 1.0     # 1 = agujeros tambien en los costados, 0 = solo en el frente
 
     @property
     def ancho_minimo(self) -> float:
@@ -225,7 +233,8 @@ def _colgador(pieza, p: Perfil):
     return forma if pieza.buffer(-1).contains(forma) else Polygon()
 
 
-ESTILOS = {"relleno": "Relleno (la letra completa se ilumina)", "neon": "Neón (tubo de ancho fijo que sigue el trazo)"}
+ESTILOS = {"relleno": "Relleno (la letra completa se ilumina)", "neon": "Neón (tubo de ancho fijo que sigue el trazo)",
+           "perforado": "Perforado (letra caja con agujeritos por donde sale la luz)"}
 
 
 def delgados(canal, p: Perfil):
@@ -280,6 +289,9 @@ def disenar(texto: str, fuente: str, altura: float, p: Perfil, estilo: str = "re
         raise ValueError("fondo_canal debe quedar entre la base y la profundidad")
     if estilo not in ESTILOS:
         raise ValueError(f"Estilo desconocido: {estilo}")
+    if estilo == "perforado":
+        from . import perforado
+        return perforado.disenar(texto, fuente, altura, p)
     advertencias, palabras, n_delgados = [], [], 0
     ancho_tunel = p.ancho_minimo
     for formas in letras(texto, fuente, altura):
@@ -399,6 +411,9 @@ def _gramos(m: Manifold, cascara=0.85, relleno=0.15) -> float:
 
 def construir(d: dict, p: Perfil):
     """Arma en 3D cada pieza (carcasa) y su cubierta."""
+    if d.get("estilo") == "perforado":
+        from . import perforado
+        return perforado.construir(d, p)
     salida = []
     for i, t in enumerate(d["piezas"], 1):
         w, caja = t["palabra"], t["caja"]
@@ -442,14 +457,19 @@ def vista_previa(d: dict, ruta, escala=2.0):
             for r in q.interiors:
                 dib.polygon(tx(r.coords), fill=(22, 22, 26))
 
-    for w in d["palabras"]:
+    if d.get("estilo") == "perforado":
+        for w in d["palabras"]:
+            pinta(w["contorno"], (40, 40, 46))
+            pinta(w["agujeros"], (255, 226, 170))
+            pinta(w.get("delgado", Polygon()), (230, 60, 60))
+    for w in ([] if d.get("estilo") == "perforado" else d["palabras"]):
         pinta(w["contorno"], (60, 60, 66))
         pinta(w["canal"].buffer(2), (255, 190, 120))  # brillo
         pinta(w["canal"], (255, 238, 210))
         pinta(w["tuneles"].difference(w["canal"]), (130, 110, 90))
         pinta(w.get("delgado", Polygon()), (230, 60, 60))
     for t, sig in zip(d["piezas"], d["piezas"][1:]):
-        if t["palabra"] is not sig["palabra"]:
+        if t["palabra"] is not sig["palabra"] or sig["caja"].bounds[0] - t["caja"].bounds[2] > 1:
             continue
         x = t["caja"].bounds[2]
         dib.line(tx([(x, y0 - 3), (x, y1 + 3)]), fill=(90, 160, 255), width=2)
@@ -478,9 +498,10 @@ def generar(texto: str, fuente: str, altura: float, perfil: Perfil, carpeta: Pat
     zip_ruta = carpeta / "letrero.zip"
     gramos = 0.0
     with zipfile.ZipFile(zip_ruta, "w", zipfile.ZIP_DEFLATED) as z:
+        nombres = ("frente_boca_abajo", "tapa") if estilo == "perforado" else ("carcasa", "cubierta")
         for pz in piezas:
-            z.writestr(f"pieza{pz['n']:02d}_carcasa.stl", stl_bytes(pz["carcasa"]))
-            z.writestr(f"pieza{pz['n']:02d}_cubierta.stl", stl_bytes(pz["cubierta"]))
+            z.writestr(f"pieza{pz['n']:02d}_{nombres[0]}.stl", stl_bytes(pz["carcasa"]))
+            z.writestr(f"pieza{pz['n']:02d}_{nombres[1]}.stl", stl_bytes(pz["cubierta"]))
             gramos += sum(_gramos(m) for m in (pz["carcasa"], pz["cubierta"]))
         z.writestr("perfil.txt", "\n".join(f"{k}: {v}" for k, v in asdict(perfil).items()))
     vista_previa(d, carpeta / "previa.png")
