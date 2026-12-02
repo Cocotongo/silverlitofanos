@@ -118,6 +118,11 @@ def lista_fuentes():
     return generador.fuentes()
 
 
+@router.get("/fuentes/detalle")
+def detalle_fuentes():
+    return generador.fuentes_detalle()
+
+
 @router.get("/estilos")
 def lista_estilos():
     return [{"id": k, "nombre": v} for k, v in generador.ESTILOS.items()]

@@ -71,6 +71,14 @@ def fuentes() -> list[str]:
     return sorted(p.stem for p in FUENTES.glob("*.ttf"))
 
 
+def fuentes_detalle() -> list[dict]:
+    """Cada fuente con su nombre bonito y que tipo de letra es (de fuentes/fuentes.json)."""
+    import json
+    info = json.loads((FUENTES / "fuentes.json").read_text(encoding="utf-8"))
+    return [{"id": f, "nombre": info.get(f, {}).get("nombre", f.replace("-Regular", "")),
+             "tipo": info.get(f, {}).get("tipo", "")} for f in fuentes()]
+
+
 # ---------------------------------------------------------------- texto -> poligonos
 
 class _Aplanar(BasePen):
@@ -487,25 +495,75 @@ def _medidas(d, p: Perfil) -> dict:
             "advertencias": d["advertencias"]}
 
 
+GRAMOS_POR_METRO = DENSIDAD_PETG * np.pi * 0.0875 ** 2 * 100  # filamento de 1.75 mm
+
+
+def _mesas(rects, cama: float) -> int:
+    """Cuantas impresiones hacen falta para acomodar las piezas (rectangulos ancho x alto) en la cama.
+
+    Acomodo sencillo por renglones, girando cada pieza si asi cabe mejor; da una cuenta realista, no exacta.
+    """
+    piezas = sorted(((min(a, b), max(a, b)) for a, b in rects), key=lambda r: -r[1])
+    camas = []  # cada cama: lista de renglones [alto_usado, ancho_usado, alto_renglon]
+    for w, h in piezas:
+        puesto = False
+        for renglones in camas:
+            for r in renglones:
+                if r[1] + w + 5 <= cama and h <= r[2]:
+                    r[1] += w + 5
+                    puesto = True
+                    break
+            if not puesto and sum(r[2] + 5 for r in renglones) + h <= cama:
+                renglones.append([0, w, h])
+                puesto = True
+            if puesto:
+                break
+        if not puesto:
+            camas.append([[0, w, h]])
+    return len(camas)
+
+
+def _metros_tira(d, p: Perfil) -> float:
+    """Largo aproximado de tira LED: por el centro del canal, o por la orilla interior en perforado."""
+    total = 0.0
+    for w in d["palabras"]:
+        if d.get("estilo") == "perforado":
+            dentro = w["canal"].buffer(-(p.perf_pared + p.ancho_tira / 2 + 1))
+            total += sum(q.exterior.length for q in _poligonos(dentro))
+        else:
+            total += _esqueleto(w["canal"]).length + sum(q.length for q in _poligonos(w["tuneles"])) / 2
+    return total / 1000
+
+
+def cotizacion(d, p: Perfil, piezas) -> dict:
+    """Datos para cotizar: peso, filamento, tira LED e impresiones."""
+    gramos = sum(_gramos(pz["carcasa"]) + _gramos(pz["cubierta"]) for pz in piezas)
+    rects = []
+    for pz in piezas:
+        b = pz["carcasa"].bounding_box()
+        rects.append((b[3] - b[0], b[4] - b[1]))
+    return {"gramos": round(gramos), "filamento_m": round(gramos / GRAMOS_POR_METRO, 1),
+            "tira_m": round(_metros_tira(d, p), 2), "impresiones": _mesas(rects, p.pieza_max + 10)}
+
+
 def revisar(texto: str, fuente: str, altura: float, perfil: Perfil, estilo: str = "relleno") -> dict:
-    """Medidas, piezas y avisos del diseno (solo 2D, rapido) para mostrarlos antes de generar."""
-    return _medidas(disenar(texto, fuente, altura, perfil, estilo), perfil)
+    """Medidas, piezas, avisos y datos para cotizar, para mostrarlos antes de generar."""
+    d = disenar(texto, fuente, altura, perfil, estilo)
+    return {**_medidas(d, perfil), **cotizacion(d, perfil, construir(d, perfil))}
 
 
 def generar(texto: str, fuente: str, altura: float, perfil: Perfil, carpeta: Path, estilo: str = "relleno") -> dict:
     d = disenar(texto, fuente, altura, perfil, estilo)
     piezas = construir(d, perfil)
     zip_ruta = carpeta / "letrero.zip"
-    gramos = 0.0
     with zipfile.ZipFile(zip_ruta, "w", zipfile.ZIP_DEFLATED) as z:
         nombres = ("frente_boca_abajo", "tapa") if estilo == "perforado" else ("carcasa", "cubierta")
         for pz in piezas:
             z.writestr(f"pieza{pz['n']:02d}_{nombres[0]}.stl", stl_bytes(pz["carcasa"]))
             z.writestr(f"pieza{pz['n']:02d}_{nombres[1]}.stl", stl_bytes(pz["cubierta"]))
-            gramos += sum(_gramos(m) for m in (pz["carcasa"], pz["cubierta"]))
         z.writestr("perfil.txt", "\n".join(f"{k}: {v}" for k, v in asdict(perfil).items()))
     vista_previa(d, carpeta / "previa.png")
-    return {**_medidas(d, perfil), "gramos": round(gramos), "estilo": estilo, "perfil": asdict(perfil)}
+    return {**_medidas(d, perfil), **cotizacion(d, perfil, piezas), "estilo": estilo, "perfil": asdict(perfil)}
 
 
 def ensayo_png(texto: str, fuente: str, altura: float, perfil: Perfil, estilo: str = "relleno") -> bytes:

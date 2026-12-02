@@ -171,3 +171,17 @@ def test_estilo_perforado():
                                                           "altura": 150, "estilo": "perforado"})
     assert r.status_code == 200 and r.json()["piezas"] == len(piezas)
     assert cliente.get("/api/lineas/letrero/perfiles").json()[0]["perf_paso"] == 5
+
+
+
+def test_fuentes_y_cotizacion():
+    detalle = cliente.get("/api/lineas/letrero/fuentes/detalle").json()
+    ids = {f["id"] for f in detalle}
+    assert len(detalle) >= 14 and {"Pacifico-Regular", "BebasNeue-Regular", "DancingScript-Bold"} <= ids
+    assert all(f["nombre"] and f["tipo"] for f in detalle)
+    p = generador.Perfil()
+    for f in ("BebasNeue-Regular", "DancingScript-Bold", "Yellowtail-Regular"):
+        assert generador.disenar("Señal Año", f, 100, p)["piezas"]
+    r = generador.revisar("Pretty Cutters", "Lobster-Regular", 120, p)
+    assert r["gramos"] > 100 and r["filamento_m"] > 10 and 1.5 < r["tira_m"] < 6 and 1 <= r["impresiones"] <= r["piezas"]
+    assert generador._mesas([(100, 100)] * 4, 220) == 1 and generador._mesas([(200, 200)] * 3, 220) == 3

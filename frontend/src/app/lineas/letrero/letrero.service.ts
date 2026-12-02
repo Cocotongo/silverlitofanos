@@ -6,7 +6,7 @@ export interface ConfigLetrero {
   fuente: string;
   altura: number;
   perfil_id: number | null;
-  estilo?: 'relleno' | 'neon';
+  estilo?: 'relleno' | 'neon' | 'perforado';
 }
 
 /** Medidas, piezas y avisos del diseño antes de generar. */
@@ -15,6 +15,10 @@ export interface RevisionLetrero {
   piezas: number;
   medidas_piezas: string[];
   advertencias: string[];
+  gramos?: number;
+  filamento_m?: number;
+  tira_m?: number;
+  impresiones?: number;
 }
 
 /** Medidas de construcción del letrero; cambian si cambia el proveedor de la tira. */
@@ -123,6 +127,10 @@ export class LetreroService {
 
   fuentes() {
     return this.http.get<string[]>(`${this.api}/fuentes`);
+  }
+
+  fuentesDetalle() {
+    return this.http.get<{ id: string; nombre: string; tipo: string }[]>(`${this.api}/fuentes/detalle`);
   }
 
   estilos() {

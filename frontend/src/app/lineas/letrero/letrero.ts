@@ -5,14 +5,17 @@ import { catchError, debounceTime, map, of, switchMap } from 'rxjs';
 
 import { Pedido } from '../../pedidos/pedidos.service';
 import { LineaUI } from '../lineas';
+import { ESTILOS_UI, EstilosGaleria } from './estilos-galeria';
 import { ConfigLetrero, LetreroService, RevisionLetrero } from './letrero.service';
 
 type PedidoLetrero = Pedido<ConfigLetrero>;
 
 export const LETRERO_UI: LineaUI = {
   subtitulo: (p) =>
-    `«${p.config['texto']}» · ${String(p.config['fuente']).replace('-Regular', '')}` +
-    (p.config['estilo'] === 'neon' ? ' · neón' : ''),
+    `«${p.config['texto']}» · ${String(p.config['fuente']).replace(/-(Regular|Bold)$/, '')}` +
+    (p.config['estilo'] && p.config['estilo'] !== 'relleno'
+      ? ' · ' + (ESTILOS_UI.find((e) => e.id === p.config['estilo'])?.titulo ?? '').toLowerCase()
+      : ''),
   resumen: (p) =>
     `${p.resumen['medidas']} · ${p.resumen['piezas']} piezas · ≈ ${p.resumen['gramos']} g · perfil ${p.resumen['perfil_nombre']}`,
   generar: 'Generar piezas',
@@ -24,7 +27,7 @@ export const LETRERO_UI: LineaUI = {
 /** Texto, fuente, altura y perfil: en "nuevo pedido" y en el detalle. */
 @Component({
   selector: 'app-letrero-campos',
-  imports: [FormsModule],
+  imports: [FormsModule, EstilosGaleria],
   template: `
     <div><label>Texto del letrero</label>
       <input [ngModel]="valor().texto" (change)="poner('texto', $any($event.target).value)" maxlength="80" /></div>
@@ -32,7 +35,7 @@ export const LETRERO_UI: LineaUI = {
       <div>
         <label>Fuente</label>
         <select [ngModel]="valor().fuente" (ngModelChange)="poner('fuente', $event)">
-          @for (f of fuentes(); track f) { <option [value]="f">{{ f.replace('-Regular', '') }}</option> }
+          @for (f of fuentes(); track f.id) { <option [value]="f.id">{{ f.nombre }} · {{ f.tipo }}</option> }
         </select>
       </div>
       <div><label>Alto de letra (mm)</label>
@@ -41,9 +44,7 @@ export const LETRERO_UI: LineaUI = {
     </div>
     <div>
       <label>Estilo</label>
-      <select [ngModel]="valor().estilo ?? 'relleno'" (ngModelChange)="poner('estilo', $event)">
-        @for (e of estilos(); track e.id) { <option [value]="e.id">{{ e.nombre }}</option> }
-      </select>
+      <app-estilos-galeria [valor]="valor().estilo ?? 'relleno'" (elegir)="poner('estilo', $event)" />
     </div>
     <div>
       <label>Perfil de tira / proveedor</label>
@@ -64,8 +65,7 @@ export class LetreroCampos {
   valor = input.required<ConfigLetrero>();
   cambio = output<Partial<ConfigLetrero>>();
 
-  fuentes = toSignal(this.servicio.fuentes(), { initialValue: [] });
-  estilos = toSignal(this.servicio.estilos(), { initialValue: [] });
+  fuentes = toSignal(this.servicio.fuentesDetalle(), { initialValue: [] });
   perfiles = toSignal(this.servicio.perfiles(), { initialValue: [] });
 
   poner<K extends keyof ConfigLetrero>(campo: K, v: ConfigLetrero[K]) {
@@ -82,14 +82,33 @@ export class LetreroCampos {
       @if (r.error) {
         <p class="aviso">⚠ {{ r.error }}</p>
       } @else {
-        <p class="nota">{{ r.medidas }} · {{ r.piezas }} piezas: {{ r.medidas_piezas.join(' · ') }} mm</p>
-        @for (a of r.advertencias; track a) { <p class="aviso">⚠ {{ a }}</p> }
+        <div class="datos">
+          <span><b>{{ r.medidas }}</b>medidas</span>
+          <span><b>{{ r.piezas }}</b>piezas</span>
+          @if (r.gramos != null) {
+            <span><b>≈ {{ r.gramos }} g</b>{{ r.filamento_m }} m de filamento</span>
+            <span><b>{{ r.tira_m }} m</b>de tira LED</span>
+            <span><b>{{ r.impresiones }}</b>{{ r.impresiones === 1 ? 'impresión' : 'impresiones' }} de cama</span>
+          }
+        </div>
+        <p class="nota">Piezas: {{ r.medidas_piezas.join(' · ') }} mm</p>
+        @if (r.advertencias.length) {
+          @for (a of r.advertencias; track a) { <p class="aviso">⚠ {{ a }}</p> }
+        } @else {
+          <p class="ok">✓ Sin avisos: la tira cabe en todo el letrero</p>
+        }
       }
     }
   `,
   styles: `
     .nota { color: var(--suave); font-size: .85rem; margin: 4px 0 0; }
-    .aviso { color: #b7791f; font-size: .85rem; margin: 6px 0 0; }
+    .aviso { color: #8a5a10; background: #fdf1dc; border-radius: 8px; padding: 6px 10px; font-size: .85rem; margin: 6px 0 0; }
+    .ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); border-radius: 8px;
+      padding: 6px 10px; font-size: .85rem; margin: 6px 0 0; }
+    .datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; margin-top: 6px; }
+    .datos span { display: grid; background: var(--fondo); border: 1px solid var(--borde); border-radius: 8px;
+      padding: 6px 8px; font-size: .75rem; color: var(--suave); }
+    .datos b { color: var(--texto); font-size: .9rem; }
   `,
 })
 export class LetreroRevision {
@@ -102,7 +121,7 @@ export class LetreroRevision {
         this.servicio.revision(c).pipe(
           map((r): RevisionLetrero & { error?: string } => r),
           catchError((e) =>
-            of({ medidas: '', piezas: 0, medidas_piezas: [], advertencias: [],
+            of<RevisionLetrero & { error?: string }>({ medidas: '', piezas: 0, medidas_piezas: [], advertencias: [],
                  error: typeof e.error?.detail === 'string' ? e.error.detail : 'No se pudo revisar el diseño' }),
           ),
         ),

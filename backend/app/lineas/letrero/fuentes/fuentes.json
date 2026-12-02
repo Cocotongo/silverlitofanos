@@ -1,0 +1,16 @@
+{
+  "Pacifico-Regular": {"nombre": "Pacifico", "tipo": "Script redondeada"},
+  "Lobster-Regular": {"nombre": "Lobster", "tipo": "Script decorativa"},
+  "DancingScript-Bold": {"nombre": "Dancing Script", "tipo": "Script manuscrita"},
+  "KaushanScript-Regular": {"nombre": "Kaushan Script", "tipo": "Script con brocha"},
+  "Satisfy-Regular": {"nombre": "Satisfy", "tipo": "Script fina"},
+  "Yellowtail-Regular": {"nombre": "Yellowtail", "tipo": "Script retro"},
+  "GreatVibes-Regular": {"nombre": "Great Vibes", "tipo": "Caligrafía elegante (trazo fino)"},
+  "PermanentMarker-Regular": {"nombre": "Permanent Marker", "tipo": "Plumón"},
+  "BebasNeue-Regular": {"nombre": "Bebas Neue", "tipo": "Condensada, mayúsculas"},
+  "Anton-Regular": {"nombre": "Anton", "tipo": "Condensada de impacto"},
+  "Montserrat-Bold": {"nombre": "Montserrat", "tipo": "Geométrica negrita"},
+  "Poppins-Bold": {"nombre": "Poppins", "tipo": "Moderna negrita"},
+  "Righteous-Regular": {"nombre": "Righteous", "tipo": "Retro redondeada"},
+  "Bungee-Regular": {"nombre": "Bungee", "tipo": "Rótulo, mayúsculas"}
+}
