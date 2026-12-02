@@ -41,6 +41,13 @@ def test_pedido_de_letrero():
     z = zipfile.ZipFile(io.BytesIO(cliente.get(f"/api/pedidos/{p['id']}/descarga").content))
     nombres = z.namelist()
     assert "pieza01_carcasa.stl" in nombres and "pieza01_cubierta.stl" in nombres and "perfil.txt" in nombres
+    assert any(n.startswith("camas/cama01_carcasa") for n in nombres) and "camas/LEEME.txt" in nombres
+    assert [c["parte"] for c in g["resumen"]["camas"]][0] == "carcasa"
+    assert cliente.get(f"/api/lineas/letrero/pedidos/{p['id']}/camas.png").content[:4] == b"\x89PNG"
+    sueltas = cliente.get(f"/api/lineas/letrero/pedidos/{p['id']}/piezas").json()
+    assert "pieza01_carcasa.stl" in sueltas and not any("/" in n for n in sueltas)
+    assert len(cliente.get(f"/api/lineas/letrero/pedidos/{p['id']}/piezas/pieza01_carcasa.stl").content) > 84
+    assert cliente.get(f"/api/lineas/letrero/pedidos/{p['id']}/piezas/..%2Fx.stl").status_code == 404
 
     assert cliente.patch(f"/api/pedidos/{p['id']}", json={"estado": "armando"}).json()["estado"] == "armando"
     assert cliente.patch(f"/api/pedidos/{p['id']}", json={"config": {"fuente": "Comic"}}).status_code == 422
@@ -184,4 +191,6 @@ def test_fuentes_y_cotizacion():
         assert generador.disenar("Señal Año", f, 100, p)["piezas"]
     r = generador.revisar("Pretty Cutters", "Lobster-Regular", 120, p)
     assert r["gramos"] > 100 and r["filamento_m"] > 10 and 1.5 < r["tira_m"] < 6 and 1 <= r["impresiones"] <= r["piezas"]
-    assert generador._mesas([(100, 100)] * 4, 220) == 1 and generador._mesas([(200, 200)] * 3, 220) == 3
+    from app.lineas.letrero import camas
+    assert len(camas.acomodar([(100, 100)] * 4, 220)) == 1 and len(camas.acomodar([(200, 200)] * 3, 220)) == 3
+    assert len(camas.acomodar([(30, 200)] * 6, 220)) == 1  # se giran y caben juntas

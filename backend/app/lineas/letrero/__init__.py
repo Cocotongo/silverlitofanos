@@ -5,12 +5,12 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field as PField
 from sqlalchemy import inspect, text
 from sqlmodel import Field, Session, SQLModel, select
 
-from ...nucleo.db import engine, sesion
+from ...nucleo.db import ARCHIVOS, engine, sesion
 from ...nucleo.modelos import Fase, Pedido
 from ..base import Linea, Paso
 from . import generador
@@ -216,6 +216,41 @@ async def prueba_union(perfil_id: int, texto: str = Query("Pretty Cutters", min_
         raise HTTPException(422, str(e))
     return Response(datos, media_type="application/zip",
                     headers={"Content-Disposition": 'attachment; filename="prueba-union.zip"'})
+
+
+def _pedido_letrero(s: Session, pedido_id: int) -> Pedido:
+    p = s.get(Pedido, pedido_id)
+    if not p or p.linea != "letrero" or not p.generado:
+        raise HTTPException(404, "Pedido de letrero no generado")
+    return p
+
+
+@router.get("/pedidos/{pedido_id}/camas.png")
+def imagen_camas(pedido_id: int, s: Session = Depends(sesion)):
+    """Las piezas acomodadas en la cama, una imagen por pedido generado."""
+    ruta = ARCHIVOS / _pedido_letrero(s, pedido_id).carpeta / "camas.png"
+    if not ruta.is_file():
+        raise HTTPException(404, "Vuelve a generar el pedido para ver las camas")
+    return FileResponse(ruta)
+
+
+@router.get("/pedidos/{pedido_id}/piezas")
+def lista_piezas(pedido_id: int, s: Session = Depends(sesion)):
+    """Los STL sueltos del pedido (sin las camas), para la vista 3D."""
+    import zipfile
+    ruta = ARCHIVOS / _pedido_letrero(s, pedido_id).carpeta / "letrero.zip"
+    with zipfile.ZipFile(ruta) as z:
+        return [n for n in z.namelist() if n.endswith(".stl") and "/" not in n]
+
+
+@router.get("/pedidos/{pedido_id}/piezas/{nombre}")
+def pieza_stl(pedido_id: int, nombre: str, s: Session = Depends(sesion)):
+    import zipfile
+    ruta = ARCHIVOS / _pedido_letrero(s, pedido_id).carpeta / "letrero.zip"
+    with zipfile.ZipFile(ruta) as z:
+        if nombre not in z.namelist() or "/" in nombre or not nombre.endswith(".stl"):
+            raise HTTPException(404, "Pieza no encontrada")
+        return Response(z.read(nombre), media_type="model/stl")
 
 
 class Letrero(Linea):

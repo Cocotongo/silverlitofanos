@@ -498,31 +498,6 @@ def _medidas(d, p: Perfil) -> dict:
 GRAMOS_POR_METRO = DENSIDAD_PETG * np.pi * 0.0875 ** 2 * 100  # filamento de 1.75 mm
 
 
-def _mesas(rects, cama: float) -> int:
-    """Cuantas impresiones hacen falta para acomodar las piezas (rectangulos ancho x alto) en la cama.
-
-    Acomodo sencillo por renglones, girando cada pieza si asi cabe mejor; da una cuenta realista, no exacta.
-    """
-    piezas = sorted(((min(a, b), max(a, b)) for a, b in rects), key=lambda r: -r[1])
-    camas = []  # cada cama: lista de renglones [alto_usado, ancho_usado, alto_renglon]
-    for w, h in piezas:
-        puesto = False
-        for renglones in camas:
-            for r in renglones:
-                if r[1] + w + 5 <= cama and h <= r[2]:
-                    r[1] += w + 5
-                    puesto = True
-                    break
-            if not puesto and sum(r[2] + 5 for r in renglones) + h <= cama:
-                renglones.append([0, w, h])
-                puesto = True
-            if puesto:
-                break
-        if not puesto:
-            camas.append([[0, w, h]])
-    return len(camas)
-
-
 def _metros_tira(d, p: Perfil) -> float:
     """Largo aproximado de tira LED: por el centro del canal, o por la orilla interior en perforado."""
     total = 0.0
@@ -537,13 +512,10 @@ def _metros_tira(d, p: Perfil) -> float:
 
 def cotizacion(d, p: Perfil, piezas) -> dict:
     """Datos para cotizar: peso, filamento, tira LED e impresiones."""
+    from . import camas
     gramos = sum(_gramos(pz["carcasa"]) + _gramos(pz["cubierta"]) for pz in piezas)
-    rects = []
-    for pz in piezas:
-        b = pz["carcasa"].bounding_box()
-        rects.append((b[3] - b[0], b[4] - b[1]))
     return {"gramos": round(gramos), "filamento_m": round(gramos / GRAMOS_POR_METRO, 1),
-            "tira_m": round(_metros_tira(d, p), 2), "impresiones": _mesas(rects, p.pieza_max + 10)}
+            "tira_m": round(_metros_tira(d, p), 2), "impresiones": camas.cuantas(piezas, p.pieza_max + 10)}
 
 
 def revisar(texto: str, fuente: str, altura: float, perfil: Perfil, estilo: str = "relleno") -> dict:
@@ -561,9 +533,21 @@ def generar(texto: str, fuente: str, altura: float, perfil: Perfil, carpeta: Pat
         for pz in piezas:
             z.writestr(f"pieza{pz['n']:02d}_{nombres[0]}.stl", stl_bytes(pz["carcasa"]))
             z.writestr(f"pieza{pz['n']:02d}_{nombres[1]}.stl", stl_bytes(pz["cubierta"]))
+        # las mismas piezas ya acomodadas en la cama: un STL por impresion
+        from . import camas
+        cama = perfil.pieza_max + 10
+        lista = camas.camas_de(piezas, cama, ("frente", "tapa") if estilo == "perforado" else nombres)
+        for k, c in enumerate(lista, 1):
+            z.writestr(f"camas/cama{k:02d}_{c['nombre']}.stl", stl_bytes(c["malla"]))
+        z.writestr("camas/LEEME.txt", "\n".join(
+            f"cama{k:02d}_{c['nombre']}.stl: piezas {', '.join(map(str, c['piezas']))}" for k, c in enumerate(lista, 1))
+            + f"\nCada archivo ya trae sus piezas acomodadas en una cama de {cama:g} x {cama:g} mm.\n")
         z.writestr("perfil.txt", "\n".join(f"{k}: {v}" for k, v in asdict(perfil).items()))
     vista_previa(d, carpeta / "previa.png")
-    return {**_medidas(d, perfil), **cotizacion(d, perfil, piezas), "estilo": estilo, "perfil": asdict(perfil)}
+    camas.imagen(lista, cama, carpeta / "camas.png")
+    return {**_medidas(d, perfil), **cotizacion(d, perfil, piezas), "estilo": estilo, "perfil": asdict(perfil),
+            "camas": [{"archivo": f"cama{k:02d}_{c['nombre']}.stl", "parte": c["parte"], "piezas": c["piezas"]}
+                      for k, c in enumerate(lista, 1)]}
 
 
 def ensayo_png(texto: str, fuente: str, altura: float, perfil: Perfil, estilo: str = "relleno") -> bytes:

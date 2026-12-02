@@ -6,6 +6,7 @@ import { catchError, debounceTime, map, of, switchMap } from 'rxjs';
 import { Pedido } from '../../pedidos/pedidos.service';
 import { LineaUI } from '../lineas';
 import { ESTILOS_UI, EstilosGaleria } from './estilos-galeria';
+import { Letrero3D } from './vista-3d';
 import { ConfigLetrero, LetreroService, RevisionLetrero } from './letrero.service';
 
 type PedidoLetrero = Pedido<ConfigLetrero>;
@@ -174,17 +175,47 @@ export class LetreroNuevo {
 
 const LEYENDA = 'Azul = cortes y colas de milano · rojo = trazos donde no cabe la tira';
 
-/** Detalle: vista previa (diseño o piezas generadas) y avisos. */
+/** Detalle: vista previa, vista 3D con montaje y acomodo en la cama, con avisos y datos para cotizar. */
 @Component({
   selector: 'app-letrero-vista',
-  imports: [LetreroRevision],
+  imports: [LetreroRevision, Letrero3D],
   template: `
     @let p = pedido();
-    <figure>
-      <img [src]="p.generado ? '/api/pedidos/' + p.id + '/previa?v=' + version() : ensayo()" alt="Vista previa del letrero" />
-      <figcaption>{{ p.generado ? 'Piezas generadas. ' + leyenda : 'Vista previa rápida, todavía sin piezas. ' + leyenda }}</figcaption>
-    </figure>
     @if (p.generado) {
+      <div class="pestanas" role="tablist">
+        @for (t of pestanas; track t.id) {
+          <button type="button" role="tab" [attr.aria-selected]="vista() === t.id" [class.secundario]="vista() !== t.id"
+            (click)="vista.set(t.id)">{{ t.texto }}</button>
+        }
+      </div>
+    }
+    @switch (p.generado ? vista() : 'previa') {
+      @case ('3d') {
+        <app-letrero-3d [pedidoId]="p.id" [version]="version()" [estilo]="p.config.estilo ?? 'relleno'"
+          [profundidad]="p.resumen['perfil']?.profundidad ?? 50" />
+      }
+      @case ('camas') {
+        <figure>
+          <img [src]="'/api/lineas/letrero/pedidos/' + p.id + '/camas.png?v=' + version()" alt="Piezas acomodadas en la cama" />
+          <figcaption>Cada recuadro es una impresión. En el ZIP, la carpeta «camas» trae un STL por impresión, ya acomodado.</figcaption>
+        </figure>
+        @for (c of p.resumen['camas'] ?? []; track c.archivo) {
+          <p class="nota">{{ c.archivo }}: {{ c.parte }} de las piezas {{ c.piezas.join(', ') }}</p>
+        }
+      }
+      @default {
+        <figure>
+          <img [src]="p.generado ? '/api/pedidos/' + p.id + '/previa?v=' + version() : ensayo()" alt="Vista previa del letrero" />
+          <figcaption>{{ p.generado ? 'Piezas generadas. ' + leyenda : 'Vista previa rápida, todavía sin piezas. ' + leyenda }}</figcaption>
+        </figure>
+      }
+    }
+    @if (p.generado) {
+      <div class="datos">
+        <span><b>≈ {{ p.resumen['gramos'] }} g</b>{{ p.resumen['filamento_m'] ?? '–' }} m de filamento</span>
+        <span><b>{{ p.resumen['tira_m'] ?? '–' }} m</b>de tira LED</span>
+        <span><b>{{ p.resumen['impresiones'] ?? '–' }}</b>impresiones de carcasa</span>
+      </div>
       <p class="nota">Piezas: {{ p.resumen['medidas_piezas']?.join(' · ') }} mm</p>
       @for (a of p.resumen['advertencias'] ?? []; track a) { <p class="aviso">⚠ {{ a }}</p> }
     } @else {
@@ -196,7 +227,13 @@ const LEYENDA = 'Azul = cortes y colas de milano · rojo = trazos donde no cabe 
     img { width: 100%; border-radius: 8px; background: #16161a; }
     figcaption { font-size: .8rem; color: var(--suave); margin-top: 4px; text-align: center; }
     .nota { color: var(--suave); font-size: .85rem; margin: 8px 0 0; }
-    .aviso { color: #b7791f; font-size: .85rem; margin: 6px 0 0; }
+    .aviso { color: #8a5a10; background: #fdf1dc; border-radius: 8px; padding: 6px 10px; font-size: .85rem; margin: 6px 0 0; }
+    .pestanas { display: flex; gap: 6px; margin-bottom: 8px; }
+    .pestanas button { padding: 5px 12px; font-size: .85rem; }
+    .datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; margin-top: 8px; }
+    .datos span { display: grid; background: var(--fondo); border: 1px solid var(--borde); border-radius: 8px;
+      padding: 6px 8px; font-size: .75rem; color: var(--suave); }
+    .datos b { color: var(--texto); font-size: .9rem; }
   `,
 })
 export class LetreroVista {
@@ -204,5 +241,11 @@ export class LetreroVista {
   pedido = input.required<PedidoLetrero>();
   version = input(0);
   leyenda = LEYENDA;
+  pestanas = [
+    { id: 'previa', texto: 'De frente' },
+    { id: '3d', texto: '3D y montaje' },
+    { id: 'camas', texto: 'Camas' },
+  ] as const;
+  vista = signal<'previa' | '3d' | 'camas'>('previa');
   ensayo = computed(() => this.servicio.urlEnsayo(this.pedido().config) + `&v=${this.version()}`);
 }
