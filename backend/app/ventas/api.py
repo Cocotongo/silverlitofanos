@@ -9,7 +9,7 @@ from sqlmodel import Field, Session, SQLModel, col, or_, select
 
 from ..nucleo.db import sesion
 from ..nucleo.modelos import Fase
-from ..nucleo.partidas import borrar_archivos
+from ..nucleo.partidas import borrar_partida
 from . import dominio, servicio
 from .modelos import Cliente, ClienteCambios, ClienteDatos, EstadoOrden, Orden, Pago
 from .servicio import OrdenLeer, leer_orden, obtener_orden, rechazar
@@ -146,8 +146,7 @@ def borrar_orden(orden_id: int, s: Session = Depends(sesion)):
     if o.estado not in (EstadoOrden.cotizacion, EstadoOrden.cancelada):
         raise HTTPException(409, "Solo se borran cotizaciones u órdenes canceladas; una orden aceptada se cancela.")
     for p in servicio.partidas_de(s, o.id):
-        borrar_archivos(p)
-        s.delete(p)
+        borrar_partida(s, p)
     for pago in servicio.pagos_de(s, o.id):
         s.delete(pago)
     s.delete(o)

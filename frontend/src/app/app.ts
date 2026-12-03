@@ -1,6 +1,8 @@
 import { Component, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter, map } from 'rxjs';
 
 interface Version {
   version: number | null;
@@ -17,6 +19,14 @@ interface Version {
 export class App {
   /** «SilVer v12 · abc1234 · 2026-11-20 18:00»: sube con cada PR fusionado. */
   protected version = signal('');
+  /** Página pública para el cliente (aprobar diseño): sin menú ni versión. */
+  protected publico = toSignal(
+    inject(Router).events.pipe(
+      filter((e): e is NavigationEnd => e instanceof NavigationEnd),
+      map((e) => e.urlAfterRedirects.startsWith('/aprobar/')),
+    ),
+    { initialValue: location.pathname.startsWith('/aprobar/') },
+  );
 
   constructor() {
     inject(HttpClient)

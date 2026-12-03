@@ -12,6 +12,13 @@ Controla el negocio de punta a punta: cotización → orden de venta → producc
 - **Pagos**: anticipos y liquidaciones; el saldo se calcula solo.
 - **Candados** (`ventas/dominio.py`): una partida no entra a producción si la orden sigue como cotización o si no se ha pagado el anticipo mínimo (50 %, `SILVER_ANTICIPO_MINIMO`); una orden no se entrega con productos pendientes o con saldo. El backend responde 409 con el motivo y la pantalla lo muestra.
 
+## Aprobación de diseño (`backend/app/diseno/`)
+- En el producto, **Enviar al cliente como vN** congela lo generado (vista previa + archivo de producción) en `versiones/vN/` dentro de la carpeta del producto.
+- La liga `/aprobar/<token>` es pública (sin menú, para celular): el cliente ve su diseño y pulsa **Apruebo** o **Quiero cambios** con un comentario. Solo ve su nombre, el producto y el folio; ni precios ni teléfono.
+- Si el cliente aprueba por WhatsApp o en persona, **Aprobó por WhatsApp** la marca desde el taller.
+- Producción descarga la versión aprobada. Las líneas con paso de diseño (litofanos, cubos, letreros) no pasan a producción sin una versión aprobada. Si se cambia el diseño antes de producir, la aprobación se quita; ya en producción no se puede cambiar.
+- Para que la liga sirva fuera de tu red, la app tiene que estar publicada en internet (por ejemplo con un túnel); la liga usa la dirección con la que abres SilVer.
+
 ## Base de datos
 - Migraciones con **Alembic** en `backend/migraciones/`; la app las corre sola al arrancar. Para un cambio de tablas: `cd backend && alembic revision --autogenerate -m "qué cambia"`.
 - En el servidor, la primera vez que arranca con PostgreSQL vacío copia `datos/pedidos.db` (SQLite de antes) y la deja renombrada como respaldo. Los pedidos anteriores quedan como órdenes con una partida y el anticipo como pago.

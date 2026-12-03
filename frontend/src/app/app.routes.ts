@@ -33,5 +33,11 @@ export const routes: Routes = [
     title: 'Perfiles de letreros',
     loadComponent: () => import('./lineas/letrero/perfiles-led').then((m) => m.PerfilesLed),
   },
+  {
+    // liga pública que se le manda al cliente (sin menú)
+    path: 'aprobar/:token',
+    title: 'Tu diseño · SilVer',
+    loadComponent: () => import('./diseno/aprobar-diseno').then((m) => m.AprobarDiseno),
+  },
   { path: '**', redirectTo: 'ordenes' },
 ];
