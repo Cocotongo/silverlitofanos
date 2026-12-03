@@ -11,6 +11,19 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: silver
+          POSTGRES_PASSWORD: silver
+          POSTGRES_DB: silver_pruebas
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U silver" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      # pruebas de migraciones contra PostgreSQL (tests/test_postgres.py); el resto usa SQLite
+      SILVER_DB_PRUEBA: postgresql+psycopg://silver:silver@localhost:5432/silver_pruebas
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

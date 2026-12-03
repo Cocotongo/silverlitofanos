@@ -4,7 +4,8 @@ Para agregar una linea nueva:
   1. Crea la carpeta app/lineas/<linea>/ con una clase que herede de Linea.
   2. Define su Config (los datos que pide), sus productos, su flujo y como genera los archivos.
   3. Registrala en app/lineas/__init__.py.
-El nucleo (pedidos, cobros, fechas, archivos) no se toca.
+El nucleo (ordenes, partidas, cobros, fechas, archivos) no se toca.
+Si la linea tiene tablas propias o les cambia columnas: backend/migraciones (Alembic).
 """
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,7 +14,7 @@ from typing import Any, ClassVar, Optional
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from ..nucleo.modelos import Fase, Pedido
+from ..nucleo.modelos import Fase, Partida
 
 
 @dataclass(frozen=True)
@@ -54,15 +55,12 @@ class Linea:
     def acepta_archivo(self, nombre: str, tipo: str) -> bool:
         return True
 
-    def migrar(self, engine) -> None:
-        """Ajustes de base de datos propios de la linea (se corre al arrancar, despues de crear tablas)."""
-
-    def generar(self, pedido: Pedido, carpeta: Path) -> dict[str, Any]:
-        """Crea los archivos de produccion en la carpeta del pedido y devuelve un resumen."""
+    def generar(self, pedido: Partida, carpeta: Path) -> dict[str, Any]:
+        """Crea los archivos de produccion en la carpeta de la partida y devuelve un resumen."""
         raise NotImplementedError
 
-    def nombre_descarga(self, pedido: Pedido) -> str:
-        return f"pedido{pedido.id}_{pedido.cliente.replace(' ', '_')}{Path(self.descarga).suffix}"
+    def nombre_descarga(self, partida: Partida, folio: str, cliente: str) -> str:
+        return f"{folio}-{partida.id}_{cliente.replace(' ', '_')}{Path(self.descarga).suffix}"
 
     def paso(self, estado: str) -> Optional[Paso]:
         return next((p for p in self.flujo if p.id == estado), None)

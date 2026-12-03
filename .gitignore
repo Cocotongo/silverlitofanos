@@ -7,3 +7,4 @@ backend/datos/
 *.stl
 backend/version.json
 cotizador/datos/
+datos/

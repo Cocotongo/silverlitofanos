@@ -7,11 +7,10 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field as PField
-from sqlalchemy import inspect, text
 from sqlmodel import Field, Session, SQLModel, select
 
 from ...nucleo.db import ARCHIVOS, engine, sesion
-from ...nucleo.modelos import Fase, Pedido
+from ...nucleo.modelos import Fase, Partida
 from ..base import Linea, Paso
 from . import colgador, generador, logo
 from .generador import Perfil
@@ -276,37 +275,37 @@ async def colgador_bola(perfil_id: int, cantidad: int = Query(2, ge=1, le=12), s
                     headers={"Content-Disposition": 'attachment; filename="colgador-bola.zip"'})
 
 
-def _pedido_letrero(s: Session, pedido_id: int) -> Pedido:
-    p = s.get(Pedido, pedido_id)
+def _partida_letrero(s: Session, partida_id: int) -> Partida:
+    p = s.get(Partida, partida_id)
     if not p or p.linea != "letrero" or not p.generado:
-        raise HTTPException(404, "Pedido de letrero no generado")
+        raise HTTPException(404, "Partida de letrero no generado")
     return p
 
 
-@router.get("/pedidos/{pedido_id}/camas.png")
-def imagen_camas(pedido_id: int, s: Session = Depends(sesion)):
-    """Las piezas acomodadas en la cama, una imagen por pedido generado."""
-    ruta = ARCHIVOS / _pedido_letrero(s, pedido_id).carpeta / "camas.png"
+@router.get("/partidas/{partida_id}/camas.png")
+def imagen_camas(partida_id: int, s: Session = Depends(sesion)):
+    """Las piezas acomodadas en la cama, una imagen por letrero generado."""
+    ruta = ARCHIVOS / _partida_letrero(s, partida_id).carpeta / "camas.png"
     if not ruta.is_file():
-        raise HTTPException(404, "Vuelve a generar el pedido para ver las camas")
+        raise HTTPException(404, "Vuelve a generar el letrero para ver las camas")
     return FileResponse(ruta)
 
 
-@router.get("/pedidos/{pedido_id}/piezas")
-def lista_piezas(pedido_id: int, s: Session = Depends(sesion)):
+@router.get("/partidas/{partida_id}/piezas")
+def lista_piezas(partida_id: int, s: Session = Depends(sesion)):
     """Las piezas como quedan armadas (carpeta montaje del ZIP), para la vista 3D."""
     import zipfile
-    ruta = ARCHIVOS / _pedido_letrero(s, pedido_id).carpeta / "letrero.zip"
+    ruta = ARCHIVOS / _partida_letrero(s, partida_id).carpeta / "letrero.zip"
     with zipfile.ZipFile(ruta) as z:
         armadas = [n[len("montaje/"):] for n in z.namelist() if n.startswith("montaje/") and n.endswith(".stl")]
-        # pedidos generados antes de la carpeta montaje: las piezas sueltas
+        # letreros generados antes de la carpeta montaje: las piezas sueltas
         return armadas or [n for n in z.namelist() if n.endswith(".stl") and "/" not in n]
 
 
-@router.get("/pedidos/{pedido_id}/piezas/{nombre}")
-def pieza_stl(pedido_id: int, nombre: str, s: Session = Depends(sesion)):
+@router.get("/partidas/{partida_id}/piezas/{nombre}")
+def pieza_stl(partida_id: int, nombre: str, s: Session = Depends(sesion)):
     import zipfile
-    ruta = ARCHIVOS / _pedido_letrero(s, pedido_id).carpeta / "letrero.zip"
+    ruta = ARCHIVOS / _partida_letrero(s, partida_id).carpeta / "letrero.zip"
     with zipfile.ZipFile(ruta) as z:
         if "/" in nombre or not nombre.endswith(".stl"):
             raise HTTPException(404, "Pieza no encontrada")
@@ -359,15 +358,7 @@ class Letrero(Linea):
     def actualizar_config(self, actual, cambios):
         return self._validar(super().actualizar_config(actual, cambios))
 
-    def migrar(self, engine):
-        """Agrega a perfil_led las medidas nuevas (con su valor por defecto) si la tabla es de antes."""
-        with engine.begin() as con:
-            existentes = {c["name"] for c in inspect(con).get_columns("perfil_led")}
-            for campo, info in PerfilLed.model_fields.items():
-                if campo not in existentes and isinstance(info.default, float):
-                    con.execute(text(f"ALTER TABLE perfil_led ADD COLUMN {campo} FLOAT DEFAULT {info.default}"))
-
-    def generar(self, pedido: Pedido, carpeta: Path) -> dict:
+    def generar(self, pedido: Partida, carpeta: Path) -> dict:
         c = ConfigLetrero(**pedido.config)
         with Session(engine) as s:
             perfil = perfil_de(s, c.perfil_id)

@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from ...nucleo.db import ARCHIVOS, sesion
-from ...nucleo.modelos import Fase, Pedido
+from ...nucleo.modelos import Fase, Partida
 from ..base import Archivo, Linea, Paso
 from . import generador
 
@@ -47,13 +47,13 @@ def _parametros(c: ConfigLitofano) -> dict:
 router = APIRouter(prefix="/api/lineas/litofano")
 
 
-@router.get("/pedidos/{pedido_id}/ensayo")
-async def ensayo(pedido_id: int, x: float = Query(0.5, ge=0, le=1), y: float = Query(0.5, ge=0, le=1),
+@router.get("/partidas/{partida_id}/ensayo")
+async def ensayo(partida_id: int, x: float = Query(0.5, ge=0, le=1), y: float = Query(0.5, ge=0, le=1),
                  zoom: float = Query(1.0, ge=1, le=4), mejorar: bool = True, s: Session = Depends(sesion)):
     """Vista previa rapida (baja resolucion, sin STL) para probar el encuadre antes de guardarlo."""
-    p = s.get(Pedido, pedido_id)
+    p = s.get(Partida, partida_id)
     if not p or p.linea != Litofano.id:
-        raise HTTPException(404, "Pedido no encontrado")
+        raise HTTPException(404, "Partida no encontrado")
     c = ConfigLitofano(**p.config)
     esp = await run_in_threadpool(generador.espesores, str(ARCHIVOS / p.carpeta / p.archivo), **_parametros(c),
                                   resolucion=0.5, encuadre=(x, y, zoom), mejorar=mejorar)
@@ -91,7 +91,7 @@ class Litofano(Linea):
     def acepta_archivo(self, nombre: str, tipo: str) -> bool:
         return tipo.startswith("image/")
 
-    def generar(self, pedido: Pedido, carpeta: Path) -> dict:
+    def generar(self, pedido: Partida, carpeta: Path) -> dict:
         c = ConfigLitofano(**pedido.config)
         stl = carpeta / "litofano.stl"
         r = generador.generar(str(carpeta / pedido.archivo), str(stl), **_parametros(c),

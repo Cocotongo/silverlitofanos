@@ -1,19 +1,24 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, numberAttribute, signal } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { catchError, of, switchMap } from 'rxjs';
 
 import { LetreroNuevo } from '../lineas/letrero/letrero';
 import { LitofanoNuevo } from '../lineas/litofano/litofano';
 import { LunaNuevo } from '../lineas/luna/luna';
 import { LunaParedNuevo } from '../lineas/luna-pared/luna-pared';
-import { PedidosService } from './pedidos.service';
+import { VentasService } from '../ventas/ventas.service';
+import { PartidasService, mensajeError } from './partidas.service';
 
 @Component({
-  selector: 'app-nuevo-pedido',
-  imports: [ReactiveFormsModule, CurrencyPipe, LitofanoNuevo, LetreroNuevo, LunaNuevo, LunaParedNuevo],
+  selector: 'app-nueva-partida',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ReactiveFormsModule, CurrencyPipe, RouterLink, LitofanoNuevo, LetreroNuevo, LunaNuevo, LunaParedNuevo],
   template: `
-    <h1>Nuevo pedido</h1>
+    <a [routerLink]="['/ordenes', id()]">← {{ orden()?.folio ?? 'Orden' }}@if (orden(); as o) { · {{ o.cliente.nombre }} }</a>
+    <h1>Agregar producto</h1>
     <form class="tarjeta rejilla" [formGroup]="form" (ngSubmit)="guardar()">
       @if (linea()?.archivo; as a) {
         <div class="foto">
@@ -43,14 +48,6 @@ import { PedidosService } from './pedidos.service';
       }
 
       <div class="campos">
-        <div><label>Cliente</label><input formControlName="cliente" placeholder="Nombre" /></div>
-        <div><label>Teléfono / WhatsApp</label><input formControlName="telefono" placeholder="81 1234 5678" /></div>
-        <div>
-          <label>Canal</label>
-          <select formControlName="canal">
-            @for (c of canales; track c) { <option>{{ c }}</option> }
-          </select>
-        </div>
         <div>
           <label>Producto</label>
           <select formControlName="producto" (change)="cambiarProducto()">
@@ -67,14 +64,14 @@ import { PedidosService } from './pedidos.service';
           @case ('litofano') { <app-litofano-nuevo (config)="config.set($event)" /> }
         }
         <div class="doble">
-          <div><label>Precio</label><input type="number" formControlName="precio" /></div>
-          <div><label>Anticipo</label><input type="number" formControlName="anticipo" /></div>
+          <div><label for="cantidad">Cantidad</label><input id="cantidad" type="number" min="1" step="1" formControlName="cantidad" /></div>
+          <div><label for="precio">Precio unitario</label><input id="precio" type="number" min="0" formControlName="precio" /></div>
         </div>
-        <div><label>Fecha de entrega</label><input type="date" formControlName="fecha_entrega" /></div>
-        <div><label>Notas</label><textarea rows="2" formControlName="notas" placeholder="Texto, fecha, base RGB…"></textarea></div>
+        <p class="importe">Importe: <strong>{{ importe() | currency: 'MXN' : 'symbol-narrow' }}</strong></p>
+        <div><label for="notas">Notas del producto</label><textarea id="notas" rows="2" formControlName="notas" placeholder="Texto, fecha, base RGB…"></textarea></div>
         @if (error()) { <p class="error">{{ error() }}</p> }
         <button type="submit" [disabled]="form.invalid || faltaArchivo() || guardando()">
-          {{ guardando() ? 'Guardando…' : 'Guardar pedido' }}
+          {{ guardando() ? 'Guardando…' : 'Agregar a la orden' }}
         </button>
       </div>
     </form>
@@ -83,6 +80,7 @@ import { PedidosService } from './pedidos.service';
     .rejilla { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
     .campos { display: grid; gap: 12px; align-content: start; }
     .doble { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .importe { margin: 0; }
     .zona { display: grid; place-items: center; min-height: 260px; border: 2px dashed var(--borde);
       border-radius: 10px; cursor: pointer; color: var(--suave); overflow: hidden; margin: 0; }
     .zona.con-foto { border-style: solid; }
@@ -92,26 +90,26 @@ import { PedidosService } from './pedidos.service';
     @media (max-width: 700px) { .rejilla { grid-template-columns: 1fr; } }
   `,
 })
-export class NuevoPedido {
-  servicio = inject(PedidosService);
+export class NuevaPartida {
+  servicio = inject(PartidasService);
+  private ventas = inject(VentasService);
   private router = inject(Router);
   private fb = inject(FormBuilder);
 
-  canales = ['WhatsApp', 'Facebook', 'Instagram', 'Mercado Libre', 'Bazar', 'Otro'];
   config = signal<Record<string, unknown>>({});
   vistas = signal<string[]>([]);
   guardando = signal(false);
   error = signal('');
   archivos: File[] = [];
 
+  /** id de la orden (de la ruta /ordenes/:id/partidas/nueva). */
+  id = input.required({ transform: numberAttribute });
+  orden = toSignal(toObservable(this.id).pipe(switchMap((id) => this.ventas.ver(id).pipe(catchError(() => of(null))))));
+
   form = this.fb.nonNullable.group({
-    cliente: ['', Validators.required],
-    telefono: [''],
-    canal: ['WhatsApp'],
     producto: ['litofano/panel-150'],
+    cantidad: [1, [Validators.required, Validators.min(1)]],
     precio: [0, [Validators.required, Validators.min(0)]],
-    anticipo: [0, Validators.min(0)],
-    fecha_entrega: [''],
     notas: [''],
   });
 
@@ -119,6 +117,8 @@ export class NuevoPedido {
   private eleccion = signal(this.form.controls.producto.value);
   linea = computed(() => this.servicio.linea(this.eleccion().split('/')[0]));
   producto = computed(() => this.linea()?.productos.find((p) => p.id === this.eleccion().split('/')[1]));
+  private valores = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
+  importe = computed(() => (Number(this.valores().cantidad) || 0) * (Number(this.valores().precio) || 0));
   private elegidos = signal(0);
   faltaArchivo = computed(() => {
     const a = this.linea()?.archivo;
@@ -175,11 +175,11 @@ export class NuevoPedido {
     if (this.archivos.length === 1) datos.append('archivo', this.archivos[0]);
     else for (const a of this.archivos) datos.append('archivos', a);
     this.guardando.set(true);
-    this.servicio.crear(datos).subscribe({
-      next: (p) => this.router.navigate(['/pedidos', p.id]),
+    this.servicio.crear(this.id(), datos).subscribe({
+      next: () => this.router.navigate(['/ordenes', this.id()]),
       error: (e) => {
         this.guardando.set(false);
-        this.error.set(e.error?.detail ?? 'No se pudo guardar el pedido.');
+        this.error.set(mensajeError(e, 'No se pudo agregar el producto.'));
       },
     });
   }

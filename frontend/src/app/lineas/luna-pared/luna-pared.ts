@@ -17,7 +17,7 @@ export const LUNA_PARED_UI: LineaUI = {
   generar: 'Generar piezas',
   generando: 'Generando las piezas…',
   descargar: 'Descargar ZIP',
-  mensaje: (p) => `Hola ${p.cliente}, así se verá tu luna de pared encendida (pedido #${p.id}).`,
+  mensaje: (p) => `Hola ${p.cliente}, así se verá tu luna de pared encendida (${p.folio}).`,
 };
 
 /** Material, diámetro y qué tanto sobresale el relieve. */

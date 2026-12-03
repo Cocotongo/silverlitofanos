@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from ...nucleo.modelos import Fase, Pedido
+from ...nucleo.modelos import Fase, Partida
 from ..base import Linea, Paso
 from . import generador
 
@@ -40,7 +40,7 @@ class Luna(Linea):
     archivo = None  # no lleva foto del cliente
     descarga = "luna.zip"
 
-    def generar(self, pedido: Pedido, carpeta: Path) -> dict:
+    def generar(self, pedido: Partida, carpeta: Path) -> dict:
         c = ConfigLuna(**pedido.config)
         stl = carpeta / "luna.stl"
         r = generador.generar(str(stl), c.diametro, c.abertura, c.material.value, previa=str(carpeta / "previa.png"))

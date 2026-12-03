@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, numberAttribute, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, numberAttribute, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -9,17 +9,19 @@ import { LitofanoCampos, LitofanoVista } from '../lineas/litofano/litofano';
 import { LunaCampos } from '../lineas/luna/luna';
 import { LunaParedCampos } from '../lineas/luna-pared/luna-pared';
 import { lineaUI } from '../lineas/registro';
-import { Pedido, PedidoCambios, PedidosService } from './pedidos.service';
+import { urlWhatsapp } from '../ventas/ventas.service';
+import { Partida, PartidaCambios, PartidasService, mensajeError } from './partidas.service';
 
 @Component({
-  selector: 'app-detalle-pedido',
+  selector: 'app-detalle-partida',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, LitofanoVista, LitofanoCampos, LetreroVista, LetreroCampos, LunaCampos, LunaParedCampos, CuboCampos, CuboVista],
   template: `
-    <a routerLink="/pedidos">← Pedidos</a>
     @if (pedido(); as p) {
+      <a [routerLink]="['/ordenes', p.orden_id]">← {{ p.folio }} · {{ p.cliente }}</a>
       <div class="titulo">
-        <h1>#{{ p.id }} · {{ p.cliente }}</h1>
-        <span class="estado {{ p.estado }}">{{ servicio.textoEstado(p) }}</span>
+        <h1>{{ nombreProducto() }}</h1>
+        <span class="fase {{ p.fase }}">{{ servicio.textoEstado(p) }}</span>
       </div>
 
       <div class="rejilla">
@@ -64,6 +66,9 @@ import { Pedido, PedidoCambios, PedidosService } from './pedidos.service';
             <select [ngModel]="p.estado" (ngModelChange)="cambiar({ estado: $event })">
               @for (e of servicio.linea(p.linea)?.flujo; track e.id) { <option [value]="e.id">{{ e.nombre }}</option> }
             </select>
+            @if (p.bloqueo_produccion && !enTaller()) {
+              <p class="candado">🔒 Para pasar a producción: {{ p.bloqueo_produccion }}</p>
+            }
           </div>
           @switch (p.linea) {
             @case ('litofano') { <app-litofano-campos [pedido]="$any(p)" (cambio)="cambiarConfig($event)" /> }
@@ -73,18 +78,17 @@ import { Pedido, PedidoCambios, PedidosService } from './pedidos.service';
             @case ('cubo') { <app-cubo-campos [valor]="$any(p.config)" (cambio)="cambiarConfig($event)" /> }
           }
           <div class="doble">
-            <div><label>Precio</label>
-              <input type="number" [ngModel]="p.precio" (change)="cambiarNumero('precio', $event)" /></div>
-            <div><label>Anticipo</label>
-              <input type="number" [ngModel]="p.anticipo" (change)="cambiarNumero('anticipo', $event)" /></div>
+            <div><label>Cantidad</label>
+              <input type="number" min="1" step="1" [ngModel]="p.cantidad" (change)="cambiarNumero('cantidad', $event)" /></div>
+            <div><label>Precio unitario</label>
+              <input type="number" min="0" [ngModel]="p.precio" (change)="cambiarNumero('precio', $event)" /></div>
           </div>
-          <p>Resta por cobrar: <strong>{{ p.precio - p.anticipo | currency: 'MXN' : 'symbol-narrow' }}</strong></p>
-          <div><label>Fecha de entrega</label>
-            <input type="date" [ngModel]="p.fecha_entrega" (change)="cambiarTexto('fecha_entrega', $event)" /></div>
+          <p>Importe: <strong>{{ p.importe | currency: 'MXN' : 'symbol-narrow' }}</strong> 
+            <small class="nota">· cobros en la <a [routerLink]="['/ordenes', p.orden_id]">orden {{ p.folio }}</a></small></p>
           <div><label>Notas</label>
             <textarea rows="3" [ngModel]="p.notas" (change)="cambiarTexto('notas', $event)"></textarea></div>
-          <p class="nota">{{ p.canal }} · {{ p.telefono || 'sin teléfono' }} · creado {{ p.creado | date: 'd MMM y, HH:mm' }}</p>
-          <button class="peligro" (click)="borrar()">Borrar pedido</button>
+          <p class="nota">Agregado {{ p.creado | date: 'd MMM y, HH:mm' }}</p>
+          <button class="peligro" (click)="borrar()">Quitar de la orden</button>
         </div>
       </div>
     } @else if (error()) {
@@ -101,34 +105,37 @@ import { Pedido, PedidoCambios, PedidosService } from './pedidos.service';
     .datos { display: grid; gap: 12px; }
     .doble { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .nota { color: var(--suave); font-size: .85rem; margin: 8px 0 0; }
+    .candado { background: var(--borde); padding: 8px 10px; border-radius: 8px; font-size: .88rem; margin: 8px 0 0; }
     p { margin: 0; }
     @media (max-width: 760px) { .rejilla { grid-template-columns: 1fr; } }
   `,
 })
-export class DetallePedido {
-  servicio = inject(PedidosService);
+export class DetallePartida {
+  servicio = inject(PartidasService);
   private router = inject(Router);
 
   id = input.required({ transform: numberAttribute });
-  pedido = signal<Pedido | null>(null);
+  pedido = signal<Partida | null>(null);
   ui = computed(() => lineaUI(this.pedido()?.linea ?? ''));
   generando = signal(false);
   error = signal('');
   version = signal(0);
 
+  nombreProducto = computed(() => {
+    const p = this.pedido();
+    return p ? (this.servicio.linea(p.linea)?.productos.find((x) => x.id === p.producto)?.nombre ?? p.producto) : '';
+  });
+  enTaller = computed(() => ['produccion', 'listo', 'entregado'].includes(this.pedido()?.fase ?? ''));
+
   whatsapp = computed(() => {
     const p = this.pedido();
-    const tel = p?.telefono.replace(/\D/g, '');
-    if (!p || !tel) return null;
-    const numero = tel.length === 10 ? `52${tel}` : tel;
-    const texto = this.ui().mensaje(p);
-    return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
+    return p ? urlWhatsapp(p.telefono, this.ui().mensaje(p)) : null;
   });
 
   ngOnInit() {
     this.servicio.ver(this.id()).subscribe({
       next: (p) => this.pedido.set(p),
-      error: () => this.error.set('No se encontró el pedido.'),
+      error: () => this.error.set('No se encontró el producto.'),
     });
   }
 
@@ -136,24 +143,30 @@ export class DetallePedido {
     this.cambiar({ config });
   }
 
-  cambiar(cambios: PedidoCambios) {
+  cambiar(cambios: PartidaCambios) {
+    this.error.set('');
     this.servicio.actualizar(this.id(), cambios).subscribe({
       next: (p) => {
         this.pedido.set(p);
         this.version.update((v) => v + 1); // datos nuevos: refresca las vistas previas
       },
-      error: () => this.error.set('No se pudo guardar el cambio.'),
+      error: (e) => {
+        this.error.set(mensajeError(e, 'No se pudo guardar el cambio.'));
+        // regresa los campos a lo que tiene el servidor (p. ej. el estado que el candado no dejo cambiar)
+        const actual = this.pedido();
+        this.pedido.set(null);
+        this.servicio.ver(this.id()).subscribe((p) => this.pedido.set(p ?? actual));
+      },
     });
   }
 
-  cambiarNumero(campo: keyof Pedido, ev: Event) {
+  cambiarNumero(campo: 'precio' | 'cantidad', ev: Event) {
     const valor = Number((ev.target as HTMLInputElement).value);
     if (!Number.isNaN(valor)) this.cambiar({ [campo]: valor });
   }
 
-  cambiarTexto(campo: keyof Pedido, ev: Event) {
-    const valor = (ev.target as HTMLInputElement).value;
-    this.cambiar({ [campo]: valor || null } as PedidoCambios);
+  cambiarTexto(campo: 'notas', ev: Event) {
+    this.cambiar({ [campo]: (ev.target as HTMLInputElement).value });
   }
 
   generar() {
@@ -167,14 +180,17 @@ export class DetallePedido {
       },
       error: (e) => {
         this.generando.set(false);
-        const detalle = e.error?.detail;
-        this.error.set(typeof detalle === 'string' ? detalle : 'No se pudieron generar los archivos.');
+        this.error.set(mensajeError(e, 'No se pudieron generar los archivos.'));
       },
     });
   }
 
   borrar() {
-    if (!confirm('¿Borrar este pedido y sus archivos?')) return;
-    this.servicio.borrar(this.id()).subscribe(() => this.router.navigate(['/pedidos']));
+    const p = this.pedido();
+    if (!p || !confirm('¿Quitar este producto de la orden y borrar sus archivos?')) return;
+    this.servicio.borrar(this.id()).subscribe({
+      next: () => this.router.navigate(['/ordenes', p.orden_id]),
+      error: (e) => this.error.set(mensajeError(e, 'No se pudo quitar el producto.')),
+    });
   }
 }
