@@ -100,13 +100,13 @@ def test_colas_de_milano_embonan():
 def test_migra_perfiles_viejos():
     from sqlalchemy import create_engine, inspect, text
 
-    from app.lineas.letrero import Letrero
+    from app.nucleo.migracion import subir
 
     engine = create_engine(f"sqlite:///{tempfile.mkdtemp()}/v.db")
     with engine.begin() as con:
         con.execute(text("CREATE TABLE perfil_led (id INTEGER PRIMARY KEY, nombre VARCHAR, ancho_tira FLOAT)"))
         con.execute(text("INSERT INTO perfil_led VALUES (1, 'viejo', 10)"))
-    Letrero().migrar(engine)
+    subir(engine, "0001")
     with engine.connect() as con:
         assert "cola_largo" in {c["name"] for c in inspect(con).get_columns("perfil_led")}
         assert con.execute(text("SELECT cola_holgura FROM perfil_led")).scalar() == 0.2

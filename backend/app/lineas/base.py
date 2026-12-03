@@ -5,6 +5,7 @@ Para agregar una linea nueva:
   2. Define su Config (los datos que pide), sus productos, su flujo y como genera los archivos.
   3. Registrala en app/lineas/__init__.py.
 El nucleo (pedidos, cobros, fechas, archivos) no se toca.
+Si la linea tiene tablas propias o les cambia columnas: backend/migraciones (Alembic).
 """
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,9 +54,6 @@ class Linea:
 
     def acepta_archivo(self, nombre: str, tipo: str) -> bool:
         return True
-
-    def migrar(self, engine) -> None:
-        """Ajustes de base de datos propios de la linea (se corre al arrancar, despues de crear tablas)."""
 
     def generar(self, pedido: Pedido, carpeta: Path) -> dict[str, Any]:
         """Crea los archivos de produccion en la carpeta del pedido y devuelve un resumen."""

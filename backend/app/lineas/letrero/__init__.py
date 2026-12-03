@@ -7,7 +7,6 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field as PField
-from sqlalchemy import inspect, text
 from sqlmodel import Field, Session, SQLModel, select
 
 from ...nucleo.db import ARCHIVOS, engine, sesion
@@ -358,14 +357,6 @@ class Letrero(Linea):
 
     def actualizar_config(self, actual, cambios):
         return self._validar(super().actualizar_config(actual, cambios))
-
-    def migrar(self, engine):
-        """Agrega a perfil_led las medidas nuevas (con su valor por defecto) si la tabla es de antes."""
-        with engine.begin() as con:
-            existentes = {c["name"] for c in inspect(con).get_columns("perfil_led")}
-            for campo, info in PerfilLed.model_fields.items():
-                if campo not in existentes and isinstance(info.default, float):
-                    con.execute(text(f"ALTER TABLE perfil_led ADD COLUMN {campo} FLOAT DEFAULT {info.default}"))
 
     def generar(self, pedido: Pedido, carpeta: Path) -> dict:
         c = ConfigLetrero(**pedido.config)

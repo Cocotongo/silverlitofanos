@@ -14,9 +14,7 @@ from .nucleo.db import engine
 from .nucleo.migracion import iniciar
 from .version import router as version_router
 
-iniciar(engine)
-for _l in LINEAS.values():
-    _l.migrar(engine)
+iniciar(engine)  # migraciones de Alembic (y paso de SQLite a PostgreSQL la primera vez)
 
 app = FastAPI(title="SilVer")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:4200"], allow_methods=["*"],

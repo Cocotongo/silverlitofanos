@@ -1,7 +1,28 @@
 services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: silver
+      POSTGRES_PASSWORD: ${SILVER_DB_CLAVE:-silver}
+      POSTGRES_DB: silver
+    volumes:
+      - ./datos/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U silver -d silver"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   backend:
     build: ./backend
     restart: unless-stopped
+    environment:
+      # Al primer arranque con PostgreSQL vacio copia ./datos/pedidos.db (SQLite) y la deja como respaldo.
+      SILVER_DB_URL: postgresql+psycopg://silver:${SILVER_DB_CLAVE:-silver}@db:5432/silver
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
       - ./datos:/datos
 

@@ -1,45 +1,71 @@
-"""Crea las tablas y pasa los pedidos de la version anterior (solo litofanos) al formato multiproducto."""
-import json
+"""Pone la base de datos al dia al arrancar la app.
 
-from sqlalchemy import inspect, text
-from sqlmodel import SQLModel
+- Corre las migraciones de Alembic (backend/migraciones) hasta la ultima.
+- Si la base es PostgreSQL y esta vacia, pero existe la base SQLite de antes
+  (<SILVER_DATOS>/pedidos.db), copia sus datos primero. Asi el servidor pasa de SQLite
+  a PostgreSQL sin pasos a mano; la base vieja se deja renombrada como respaldo.
+"""
+import logging
+import shutil
+from datetime import datetime
+from pathlib import Path
 
-from .modelos import Pedido  # noqa: F401  (registra la tabla)
+import sqlalchemy as sa
+from alembic import command
+from alembic.config import Config
+from sqlalchemy.engine import Engine
 
-# columnas del litofano en la version anterior -> valor por defecto si la base era aun mas vieja
-CONFIG_LITOFANO_V1 = {"forma": "panel", "material": "petg", "ancho": 150, "diametro": 80, "alto": 100,
-                      "encuadre_x": 0.5, "encuadre_y": 0.5, "zoom": 1.0, "mejorar": True}
+from .db import SQLITE, crear_engine, es_sqlite
+
+BACKEND = Path(__file__).resolve().parents[2]
+BASE = "0001"  # la migracion que deja la base como estaba antes de Alembic
+
+log = logging.getLogger("silver.migracion")
 
 
-def iniciar(engine):
+def _alembic(conexion) -> Config:
+    cfg = Config(str(BACKEND / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND / "migraciones"))
+    cfg.attributes["connection"] = conexion
+    return cfg
+
+
+def subir(engine: Engine, hasta: str = "head") -> None:
     with engine.begin() as con:
-        tablas = inspect(con).get_table_names()
-        viejas = "pedido" in tablas and "config" not in {c["name"] for c in inspect(con).get_columns("pedido")}
-        if viejas:
-            con.execute(text("ALTER TABLE pedido RENAME TO pedido_v1"))
-    SQLModel.metadata.create_all(engine)
-    if viejas:
-        _migrar_v1(engine)
-    with engine.begin() as con:
-        if "archivos" not in {c["name"] for c in inspect(con).get_columns("pedido")}:
-            con.execute(text("ALTER TABLE pedido ADD COLUMN archivos JSON NOT NULL DEFAULT '[]'"))
+        command.upgrade(_alembic(con), hasta)
 
 
-def _migrar_v1(engine):
-    with engine.begin() as con:
-        columnas = {c["name"] for c in inspect(con).get_columns("pedido_v1")}
-        for fila in con.execute(text("SELECT * FROM pedido_v1")).mappings():
-            config = {k: fila[k] if k in columnas and fila[k] is not None else v
-                      for k, v in CONFIG_LITOFANO_V1.items()}
-            config["mejorar"] = bool(config["mejorar"])
-            resumen = {"gramos": fila["gramos"], "medidas": fila["medidas"]} if fila["stl_listo"] else {}
-            con.execute(
-                text("INSERT INTO pedido (id, linea, cliente, telefono, canal, producto, precio, anticipo, "
-                     "estado, notas, fecha_entrega, creado, carpeta, archivo, config, generado, resumen) "
-                     "VALUES (:id, 'litofano', :cliente, :telefono, :canal, :producto, :precio, :anticipo, "
-                     ":estado, :notas, :fecha_entrega, :creado, :carpeta, :archivo, :config, :generado, :resumen)"),
-                {**{k: fila[k] for k in ("id", "cliente", "telefono", "canal", "producto", "precio", "anticipo",
-                                         "estado", "notas", "fecha_entrega", "creado", "carpeta")},
-                 "archivo": fila["foto_nombre"], "config": json.dumps(config),
-                 "generado": bool(fila["stl_listo"]), "resumen": json.dumps(resumen)})
-        con.execute(text("DROP TABLE pedido_v1"))
+def iniciar(engine: Engine) -> None:
+    if not es_sqlite(engine) and SQLITE.is_file() and _vacia(engine):
+        importar_sqlite(engine, SQLITE)
+    subir(engine)
+
+
+def _vacia(engine: Engine) -> bool:
+    with engine.connect() as con:
+        return not sa.inspect(con).get_table_names()
+
+
+def importar_sqlite(destino: Engine, archivo: Path) -> None:
+    """Copia todas las tablas de una base SQLite (de la version anterior) a una base vacia."""
+    respaldo = archivo.with_name(f"{archivo.stem}.respaldo-{datetime.now():%Y%m%d-%H%M%S}{archivo.suffix}")
+    shutil.copy2(archivo, respaldo)
+    log.warning("Copiando %s a PostgreSQL (respaldo en %s)", archivo, respaldo)
+    origen = crear_engine(f"sqlite:///{archivo}")
+    subir(origen, BASE)  # la deja con las mismas tablas que crea la base en PostgreSQL
+    subir(destino, BASE)
+    leer, escribir = sa.MetaData(), sa.MetaData()
+    leer.reflect(origen)
+    escribir.reflect(destino)
+    with origen.connect() as o, destino.begin() as d:
+        for nombre, tabla in escribir.tables.items():
+            if nombre == "alembic_version" or nombre not in leer.tables:
+                continue
+            filas = [dict(f) for f in o.execute(sa.select(leer.tables[nombre])).mappings()]
+            if filas:
+                d.execute(tabla.insert(), filas)
+            if "id" in tabla.c:
+                d.execute(sa.text(f"SELECT setval(pg_get_serial_sequence('{nombre}', 'id'), "
+                                  f"COALESCE((SELECT MAX(id) FROM {nombre}), 0) + 1, false)"))
+    origen.dispose()
+    archivo.rename(archivo.with_name(f"{archivo.name}.migrado-a-postgres"))
