@@ -13,7 +13,8 @@ a { color: var(--acento-2); }
 .boton, button { background: var(--acento); color: #fff; border: 0; border-radius: 8px; padding: 9px 14px;
   font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
 .boton:hover, button:hover { background: var(--acento-2); }
-button.secundario { background: transparent; color: var(--texto); border: 1px solid var(--borde); }
+button.secundario, .boton.secundario { background: transparent; color: var(--texto); border: 1px solid var(--borde); }
+.boton.secundario:hover { background: var(--borde); }
 button.peligro { background: transparent; color: var(--mal); border: 1px solid var(--mal); }
 button:disabled { opacity: .5; cursor: default; }
 label { display: block; font-size: .85rem; color: var(--suave); margin-bottom: 4px; }

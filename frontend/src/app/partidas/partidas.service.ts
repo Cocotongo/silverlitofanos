@@ -49,6 +49,8 @@ export interface Partida<C = Record<string, any>> {
   archivos: string[];
   config: C;
   generado: boolean;
+  /** Versión de diseño aprobada por el cliente (0 = aprobada antes de que hubiera versiones). */
+  version_aprobada: number | null;
   resumen: Record<string, any>;
 }
 

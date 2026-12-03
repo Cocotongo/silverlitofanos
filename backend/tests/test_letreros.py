@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.lineas.letrero import generador  # noqa: E402
 from app.main import app  # noqa: E402
-from ayuda import nueva_partida  # noqa: E402
+from ayuda import aprobar_diseno, nueva_partida  # noqa: E402
 
 cliente = TestClient(app)
 
@@ -52,9 +52,12 @@ def test_pedido_de_letrero():
     assert len(cliente.get(f"/api/lineas/letrero/partidas/{p['id']}/piezas/pieza01_carcasa.stl").content) > 84
     assert cliente.get(f"/api/lineas/letrero/partidas/{p['id']}/piezas/..%2Fx.stl").status_code == 404
 
-    assert cliente.patch(f"/api/partidas/{p['id']}", json={"estado": "armando"}).json()["estado"] == "armando"
     assert cliente.patch(f"/api/partidas/{p['id']}", json={"config": {"fuente": "Comic"}}).status_code == 422
-    assert cliente.patch(f"/api/partidas/{p['id']}", json={"config": {"texto": "Hola"}}).json()["generado"] is False
+    assert cliente.patch(f"/api/partidas/{p['id']}", json={"estado": "armando"}).status_code == 409  # sin diseño aprobado
+    assert aprobar_diseno(cliente, p["id"])["estado"] == "aprobado"
+    assert cliente.patch(f"/api/partidas/{p['id']}", json={"estado": "armando"}).json()["estado"] == "armando"
+    # en produccion ya no se cambia el diseño aprobado
+    assert cliente.patch(f"/api/partidas/{p['id']}", json={"config": {"texto": "Hola"}}).status_code == 409
 
 
 def test_geometria():
