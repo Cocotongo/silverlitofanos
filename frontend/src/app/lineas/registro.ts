@@ -5,7 +5,7 @@ import { LITOFANO_UI } from './litofano/litofano';
 import { LUNA_UI } from './luna/luna';
 import { LUNA_PARED_UI } from './luna-pared/luna-pared';
 
-/** Para agregar una línea nueva en pantalla: su LineaUI aquí y sus componentes en los @switch de pedidos/. */
+/** Para agregar una línea nueva en pantalla: su LineaUI aquí y sus componentes en los @switch de partidas/. */
 const REGISTRO: Record<string, LineaUI> = {
   litofano: LITOFANO_UI,
   letrero: LETRERO_UI,

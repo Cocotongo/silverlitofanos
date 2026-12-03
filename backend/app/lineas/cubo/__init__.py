@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from ...nucleo.modelos import Fase, Pedido
+from ...nucleo.modelos import Fase, Partida
 from ..base import Archivo, Linea, Paso
 from . import generador
 
@@ -52,7 +52,7 @@ class Cubo(Linea):
     def acepta_archivo(self, nombre: str, tipo: str) -> bool:
         return tipo.startswith("image/")
 
-    def generar(self, pedido: Pedido, carpeta: Path) -> dict:
+    def generar(self, pedido: Partida, carpeta: Path) -> dict:
         c = ConfigCubo(**pedido.config)
         fotos = [str(carpeta / n) for n in pedido.archivos]
         piezas = carpeta / "piezas"

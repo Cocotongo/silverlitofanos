@@ -2,7 +2,7 @@ import { Component, computed, effect, input, output, signal } from '@angular/cor
 import { HttpParams } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 
-import { Pedido } from '../../pedidos/pedidos.service';
+import { Partida } from '../../partidas/partidas.service';
 import { LineaUI } from '../lineas';
 
 export interface ConfigLitofano {
@@ -17,7 +17,7 @@ export interface ConfigLitofano {
   mejorar: boolean;
 }
 
-type PedidoLitofano = Pedido<ConfigLitofano>;
+type PartidaLitofano = Partida<ConfigLitofano>;
 
 interface Encuadre {
   x: number;
@@ -28,7 +28,7 @@ interface Encuadre {
 
 const urlEnsayo = (id: number, a: Encuadre, version = 0) => {
   const q = new HttpParams({ fromObject: { x: a.x, y: a.y, zoom: a.zoom, mejorar: a.mejorar, v: version } });
-  return `/api/lineas/litofano/pedidos/${id}/ensayo?${q}`;
+  return `/api/lineas/litofano/partidas/${id}/ensayo?${q}`;
 };
 
 export const LITOFANO_UI: LineaUI = {
@@ -37,7 +37,7 @@ export const LITOFANO_UI: LineaUI = {
   generar: 'Generar STL',
   generando: 'Generando STL…',
   descargar: 'Descargar STL',
-  mensaje: (p) => `Hola ${p.cliente}, te comparto la vista previa de tu lámpara (pedido #${p.id}).`,
+  mensaje: (p) => `Hola ${p.cliente}, te comparto la vista previa de tu lámpara (${p.folio}).`,
 };
 
 /** Datos propios del litofano al crear el pedido. */
@@ -132,7 +132,7 @@ export class LitofanoNuevo {
   `,
 })
 export class LitofanoVista {
-  pedido = input.required<PedidoLitofano>();
+  pedido = input.required<PartidaLitofano>();
   version = input(0);
   cambio = output<Partial<ConfigLitofano>>();
 
@@ -141,8 +141,8 @@ export class LitofanoVista {
   ensayo = signal<Encuadre>({ x: 0.5, y: 0.5, zoom: 1, mejorar: true });
   private tamFoto = signal<{ w: number; h: number } | null>(null);
 
-  urlFoto = computed(() => `/api/pedidos/${this.pedido().id}/archivo`);
-  urlPrevia = computed(() => `/api/pedidos/${this.pedido().id}/previa?v=${this.version()}`);
+  urlFoto = computed(() => `/api/partidas/${this.pedido().id}/archivo`);
+  urlPrevia = computed(() => `/api/partidas/${this.pedido().id}/previa?v=${this.version()}`);
   ensayoUrl = computed(() => urlEnsayo(this.pedido().id, this.ensayo(), this.version()));
 
   pendiente = computed(() => {
@@ -250,7 +250,7 @@ export class LitofanoVista {
   `,
 })
 export class LitofanoCampos {
-  pedido = input.required<PedidoLitofano>();
+  pedido = input.required<PartidaLitofano>();
   cambio = output<Partial<ConfigLitofano>>();
 
   numero(campo: 'ancho' | 'diametro' | 'alto', ev: Event) {

@@ -28,4 +28,19 @@ input, select, textarea { width: 100%; padding: 9px 10px; border: 1px solid var(
 .estado.listo { background: #dff4f2; color: #1d7a70; }
 .estado.entregado { background: #e9e9e9; color: #555; }
 .estado.cancelado { background: #fbe4e1; color: #c0392b; }
+/* Estado comercial de la orden */
+.estado.cotizacion { background: #fdf0dc; color: #9a5b0b; }
+.estado.aceptada { background: #e3edfb; color: #2c4fa8; }
+.estado.entregada { background: #e9e9e9; color: #555; }
+.estado.cancelada { background: #fbe4e1; color: #c0392b; }
+/* Paso de producción de una partida, coloreado por su fase general (vale para cualquier línea) */
+.fase { font-size: .78rem; font-weight: 600; padding: 3px 9px; border-radius: 99px; white-space: nowrap;
+  background: var(--borde); }
+.fase.nuevo { background: #e8eefc; color: #2c4fa8; }
+.fase.diseno { background: #fdf0dc; color: #9a5b0b; }
+.fase.aprobado { background: #e6f4ea; color: #2f8a4c; }
+.fase.produccion { background: #dcebff; color: #1f5fbf; }
+.fase.listo { background: #dff4f2; color: #1d7a70; }
+.fase.entregado { background: #e9e9e9; color: #555; }
+.fase.cancelado { background: #fbe4e1; color: #c0392b; }
 .error { color: var(--mal); }

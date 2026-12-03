@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.lineas.luna import generador  # noqa: E402
 from app.main import app  # noqa: E402
+from ayuda import nueva_partida  # noqa: E402
 
 cliente = TestClient(app)
 
@@ -39,14 +40,14 @@ def test_cara_visible_al_frente(tmp_path):
 
 
 def test_pedido_de_luna_sin_foto():
-    r = cliente.post("/api/pedidos", data={"cliente": "Caro", "linea": "luna", "producto": "luna-100",
+    r = nueva_partida(cliente, data={"cliente": "Caro", "linea": "luna", "producto": "luna-100",
                                            "config": '{"abertura": 35}'})
     assert r.status_code == 201, r.text
     p = r.json()
     assert p["precio"] == 499 and p["config"] == {"material": "pla", "diametro": 100, "abertura": 35}
-    g = cliente.post(f"/api/pedidos/{p['id']}/generar").json()
+    g = cliente.post(f"/api/partidas/{p['id']}/generar").json()
     assert g["generado"] and g["resumen"]["medidas"].startswith("Ø100") and 40 < g["resumen"]["gramos"] < 120
-    assert cliente.get(f"/api/pedidos/{p['id']}/previa").headers["content-type"] == "image/png"
-    z = cliente.get(f"/api/pedidos/{p['id']}/descarga")
+    assert cliente.get(f"/api/partidas/{p['id']}/previa").headers["content-type"] == "image/png"
+    z = cliente.get(f"/api/partidas/{p['id']}/descarga")
     assert z.status_code == 200 and z.content[:2] == b"PK"
-    assert cliente.patch(f"/api/pedidos/{p['id']}", json={"config": {"abertura": 5}}).status_code == 422
+    assert cliente.patch(f"/api/partidas/{p['id']}", json={"config": {"abertura": 5}}).status_code == 422

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.lineas.luna_pared import generador as g  # noqa: E402
 from app.main import app  # noqa: E402
+from ayuda import nueva_partida  # noqa: E402
 
 cliente = TestClient(app)
 
@@ -68,22 +69,22 @@ def test_cara_visible_de_frente():
 
 
 def test_pedido_de_luna_de_pared():
-    r = cliente.post("/api/pedidos", data={"cliente": "Mau", "linea": "luna_pared", "producto": "luna-pared-40",
+    r = nueva_partida(cliente, data={"cliente": "Mau", "linea": "luna_pared", "producto": "luna-pared-40",
                                            "config": '{"diametro": 200}'})
     assert r.status_code == 201, r.text
     p = r.json()
     assert p["precio"] == 2499 and p["config"] == {"material": "pla", "diametro": 200, "alto_relieve": 5}
-    gen = cliente.post(f"/api/pedidos/{p['id']}/generar").json()
+    gen = cliente.post(f"/api/partidas/{p['id']}/generar").json()
     assert gen["generado"] and gen["resumen"]["medidas"].startswith("Ø207")
-    assert cliente.get(f"/api/pedidos/{p['id']}/previa").headers["content-type"] == "image/png"
-    z = zipfile.ZipFile(io.BytesIO(cliente.get(f"/api/pedidos/{p['id']}/descarga").content))
+    assert cliente.get(f"/api/partidas/{p['id']}/previa").headers["content-type"] == "image/png"
+    z = zipfile.ZipFile(io.BytesIO(cliente.get(f"/api/partidas/{p['id']}/descarga").content))
     nombres = z.namelist()
     assert len([n for n in nombres if n.endswith(".stl")]) == 12 and gen["resumen"]["losetas"] == 4 and "LEEME.txt" in nombres
     assert any("loseta01_blanco" in n for n in nombres) and any("aro03_negro" in n for n in nombres)
-    assert cliente.patch(f"/api/pedidos/{p['id']}", json={"config": {"diametro": 700}}).status_code == 422
+    assert cliente.patch(f"/api/partidas/{p['id']}", json={"config": {"diametro": 700}}).status_code == 422
 
 
 def test_producto_de_60_cm():
-    r = cliente.post("/api/pedidos", data={"cliente": "Mau", "linea": "luna_pared", "producto": "luna-pared-60"})
+    r = nueva_partida(cliente, data={"cliente": "Mau", "linea": "luna_pared", "producto": "luna-pared-60"})
     assert r.status_code == 201, r.text
     assert r.json()["precio"] == 4999 and r.json()["config"]["diametro"] == 600

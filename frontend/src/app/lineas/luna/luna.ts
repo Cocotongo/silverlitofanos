@@ -15,7 +15,7 @@ export const LUNA_UI: LineaUI = {
   generar: 'Generar STL',
   generando: 'Generando STL…',
   descargar: 'Descargar STL',
-  mensaje: (p) => `Hola ${p.cliente}, así se verá tu lámpara luna encendida (pedido #${p.id}).`,
+  mensaje: (p) => `Hola ${p.cliente}, así se verá tu lámpara luna encendida (${p.folio}).`,
 };
 
 /** Material, diámetro y boca para la placa LED. */

@@ -12,6 +12,7 @@ from PIL import Image  # noqa: E402
 
 from app.lineas.cubo import generador  # noqa: E402
 from app.main import app  # noqa: E402
+from ayuda import nueva_partida  # noqa: E402
 
 cliente = TestClient(app)
 
@@ -28,7 +29,7 @@ def fotos(n):
 
 
 def crear(n=4, **extra):
-    return cliente.post("/api/pedidos", data={"cliente": "Dani", "linea": "cubo", "producto": "cubo-80", **extra},
+    return nueva_partida(cliente, data={"cliente": "Dani", "linea": "cubo", "producto": "cubo-80", **extra},
                         files=fotos(n))
 
 
@@ -42,22 +43,22 @@ def test_pedido_con_4_fotos():
     p = r.json()
     assert p["archivos"] == [f"original_{i}.jpg" for i in range(1, 5)] and p["archivo"] == "original_1.jpg"
     assert p["precio"] == 999 and len(p["config"]["encuadres"]) == 4
-    assert cliente.get(f"/api/pedidos/{p['id']}/archivo", params={"n": 3}).status_code == 200
-    assert cliente.get(f"/api/pedidos/{p['id']}/archivo", params={"n": 5}).status_code == 404
+    assert cliente.get(f"/api/partidas/{p['id']}/archivo", params={"n": 3}).status_code == 200
+    assert cliente.get(f"/api/partidas/{p['id']}/archivo", params={"n": 5}).status_code == 404
 
-    e = cliente.patch(f"/api/pedidos/{p['id']}", json={"config": {"encuadres": [{"zoom": 2}] * 4}}).json()
+    e = cliente.patch(f"/api/partidas/{p['id']}", json={"config": {"encuadres": [{"zoom": 2}] * 4}}).json()
     assert e["config"]["encuadres"][0] == {"x": 0.5, "y": 0.5, "zoom": 2}
-    assert cliente.patch(f"/api/pedidos/{p['id']}", json={"config": {"encuadres": [{}] * 3}}).status_code == 422
+    assert cliente.patch(f"/api/partidas/{p['id']}", json={"config": {"encuadres": [{}] * 3}}).status_code == 422
 
-    g = cliente.post(f"/api/pedidos/{p['id']}/generar").json()
+    g = cliente.post(f"/api/partidas/{p['id']}/generar").json()
     assert g["generado"] and g["resumen"]["medidas"].startswith("89 x 89") and g["resumen"]["gramos"] > 30
-    z = zipfile.ZipFile(io.BytesIO(cliente.get(f"/api/pedidos/{p['id']}/descarga").content))
+    z = zipfile.ZipFile(io.BytesIO(cliente.get(f"/api/partidas/{p['id']}/descarga").content))
     nombres = sorted(z.namelist())
     assert len([n for n in nombres if n.endswith(".stl")]) == 6 and "LEEME.txt" in nombres
 
 
 def test_un_solo_archivo_sigue_igual():
-    r = cliente.post("/api/pedidos", data={"cliente": "Eva", "linea": "litofano", "producto": "panel-100"},
+    r = nueva_partida(cliente, data={"cliente": "Eva", "linea": "litofano", "producto": "panel-100"},
                      files={"archivo": ("a.jpg", foto(100), "image/jpeg")})
     assert r.status_code == 201 and r.json()["archivos"] == ["original.jpg"]
 

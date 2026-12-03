@@ -3,13 +3,13 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { catchError, debounceTime, map, of, switchMap } from 'rxjs';
 
-import { Pedido } from '../../pedidos/pedidos.service';
+import { Partida } from '../../partidas/partidas.service';
 import { LineaUI } from '../lineas';
 import { ESTILOS_UI, EstilosGaleria } from './estilos-galeria';
 import { Letrero3D } from './vista-3d';
 import { ConfigLetrero, LetreroService, RevisionLetrero } from './letrero.service';
 
-type PedidoLetrero = Pedido<ConfigLetrero>;
+type PartidaLetrero = Partida<ConfigLetrero>;
 
 export const LETRERO_UI: LineaUI = {
   subtitulo: (p) =>
@@ -22,7 +22,7 @@ export const LETRERO_UI: LineaUI = {
   generar: 'Generar piezas',
   generando: 'Generando piezas…',
   descargar: 'Descargar STL',
-  mensaje: (p) => `Hola ${p.cliente}, te comparto el diseño de tu letrero (pedido #${p.id}).`,
+  mensaje: (p) => `Hola ${p.cliente}, te comparto el diseño de tu letrero (${p.folio}).`,
 };
 
 /** Texto, fuente, altura y perfil: en "nuevo pedido" y en el detalle. */
@@ -254,7 +254,7 @@ const LEYENDA = 'Azul = cortes y colas de milano · rojo = trazos donde no cabe 
       }
       @case ('camas') {
         <figure>
-          <img [src]="'/api/lineas/letrero/pedidos/' + p.id + '/camas.png?v=' + version()" alt="Piezas acomodadas en la cama" />
+          <img [src]="'/api/lineas/letrero/partidas/' + p.id + '/camas.png?v=' + version()" alt="Piezas acomodadas en la cama" />
           <figcaption>Cada recuadro es una impresión. En el ZIP, la carpeta «camas» trae un STL por impresión, ya acomodado.</figcaption>
         </figure>
         @for (c of p.resumen['camas'] ?? []; track c.archivo) {
@@ -263,7 +263,7 @@ const LEYENDA = 'Azul = cortes y colas de milano · rojo = trazos donde no cabe 
       }
       @default {
         <figure>
-          <img [src]="p.generado ? '/api/pedidos/' + p.id + '/previa?v=' + version() : ensayo()" alt="Vista previa del letrero" />
+          <img [src]="p.generado ? '/api/partidas/' + p.id + '/previa?v=' + version() : ensayo()" alt="Vista previa del letrero" />
           <figcaption>{{ p.generado ? 'Piezas generadas. ' + leyenda : 'Vista previa rápida, todavía sin piezas. ' + leyenda }}</figcaption>
         </figure>
       }
@@ -296,7 +296,7 @@ const LEYENDA = 'Azul = cortes y colas de milano · rojo = trazos donde no cabe 
 })
 export class LetreroVista {
   private servicio = inject(LetreroService);
-  pedido = input.required<PedidoLetrero>();
+  pedido = input.required<PartidaLetrero>();
   version = input(0);
   leyenda = LEYENDA;
   pestanas = [

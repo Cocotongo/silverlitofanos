@@ -4,6 +4,7 @@ from sqlmodel import SQLModel
 
 import app.lineas  # noqa: F401  (registra las tablas de todas las lineas)
 import app.nucleo.modelos  # noqa: F401
+import app.ventas.modelos  # noqa: F401
 from app.nucleo.db import engine
 
 target_metadata = SQLModel.metadata

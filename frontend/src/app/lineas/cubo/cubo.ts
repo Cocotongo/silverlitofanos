@@ -1,7 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-import { Pedido } from '../../pedidos/pedidos.service';
+import { Partida } from '../../partidas/partidas.service';
 import { LineaUI } from '../lineas';
 
 export interface Encuadre {
@@ -17,7 +17,7 @@ export interface ConfigCubo {
   encuadres: Encuadre[];
 }
 
-type PedidoCubo = Pedido<ConfigCubo>;
+type PartidaCubo = Partida<ConfigCubo>;
 
 const CARAS = ['Frente', 'Derecha', 'Atrás', 'Izquierda'];
 
@@ -29,7 +29,7 @@ export const CUBO_UI: LineaUI = {
   generar: 'Generar STL',
   generando: 'Generando STL…',
   descargar: 'Descargar STL (6 piezas)',
-  mensaje: (p) => `Hola ${p.cliente}, te comparto cómo se verán las 4 caras de tu cubo (pedido #${p.id}).`,
+  mensaje: (p) => `Hola ${p.cliente}, te comparto cómo se verán las 4 caras de tu cubo (${p.folio}).`,
 };
 
 /** Material y contraste. */
@@ -80,7 +80,7 @@ export class CuboCampos {
       @for (e of p.config.encuadres; track $index; let i = $index) {
         <figure>
           <div class="marco">
-            <img [src]="'/api/pedidos/' + p.id + '/archivo?n=' + (i + 1)" alt="Foto {{ i + 1 }}"
+            <img [src]="'/api/partidas/' + p.id + '/archivo?n=' + (i + 1)" alt="Foto {{ i + 1 }}"
               [style.object-position]="e.x * 100 + '% ' + e.y * 100 + '%'"
               [style.transform-origin]="e.x * 100 + '% ' + e.y * 100 + '%'" [style.transform]="'scale(' + e.zoom + ')'" />
           </div>
@@ -108,11 +108,11 @@ export class CuboCampos {
   `,
 })
 export class CuboVista {
-  pedido = input.required<PedidoCubo>();
+  pedido = input.required<PartidaCubo>();
   version = input(0);
   cambio = output<Partial<ConfigCubo>>();
   caras = CARAS;
-  urlPrevia = computed(() => `/api/pedidos/${this.pedido().id}/previa?v=${this.version()}`);
+  urlPrevia = computed(() => `/api/partidas/${this.pedido().id}/previa?v=${this.version()}`);
 
   poner(i: number, campo: keyof Encuadre, ev: Event) {
     const v = Number((ev.target as HTMLInputElement).value);

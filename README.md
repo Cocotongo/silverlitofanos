@@ -1,18 +1,30 @@
-# SilVerLitofanos · App de pedidos
+# SilVer · ERP de taller
 
-Controla los pedidos de lámparas con litofanos y genera el STL de la foto de cada cliente.
+Controla el negocio de punta a punta: cotización → orden de venta → producción → entrega, y genera los archivos de impresión (STL) de cada producto.
 
-- **frontend/**: Angular 21 (lista de pedidos, nuevo pedido con foto, detalle con vista previa, descarga de STL y botón de WhatsApp).
-- **backend/**: Python + FastAPI + SQLite. Guarda pedidos y archivos en `backend/datos/`.
+- **frontend/**: Angular 21 (órdenes, cotizaciones, cobros, detalle de cada producto con vista previa, descarga de STL y WhatsApp).
+- **backend/**: Python + FastAPI + SQLModel. PostgreSQL en el servidor (docker-compose) y SQLite en tu PC si no defines `SILVER_DB_URL`. Archivos en `datos/`.
+
+## Órdenes, partidas y cobros (`backend/app/ventas/`)
+- **Cliente**: se elige uno existente (búsqueda por nombre, negocio o teléfono) o se captura al crear la cotización.
+- **Orden**: empieza como **cotización** (folio `COT-0012`) y al aceptarla pasa a **orden de venta** (`OV-0012`, mismo número). Lleva fecha compromiso, vigencia y notas.
+- **Partidas**: cada producto de la orden (cualquier línea), con cantidad y precio unitario. Cada partida tiene sus archivos, su configuración y su paso de producción.
+- **Pagos**: anticipos y liquidaciones; el saldo se calcula solo.
+- **Candados** (`ventas/dominio.py`): una partida no entra a producción si la orden sigue como cotización o si no se ha pagado el anticipo mínimo (50 %, `SILVER_ANTICIPO_MINIMO`); una orden no se entrega con productos pendientes o con saldo. El backend responde 409 con el motivo y la pantalla lo muestra.
+
+## Base de datos
+- Migraciones con **Alembic** en `backend/migraciones/`; la app las corre sola al arrancar. Para un cambio de tablas: `cd backend && alembic revision --autogenerate -m "qué cambia"`.
+- En el servidor, la primera vez que arranca con PostgreSQL vacío copia `datos/pedidos.db` (SQLite de antes) y la deja renombrada como respaldo. Los pedidos anteriores quedan como órdenes con una partida y el anticipo como pago.
+- Respaldo diario: `tools/respaldar_bd.sh` (pg_dump en `datos/respaldos`, guarda 14).
 
 ## Líneas de producto
 SilVer está separado en un **núcleo** común y **líneas de producto**:
 
-- `backend/app/nucleo/`: lo que es igual en cualquier venta: pedidos, cliente, precio y anticipo, fecha de entrega, archivo del cliente y fases generales (nuevo, diseño, aprobado, producción, listo, entregado, cancelado).
+- `backend/app/nucleo/`: lo que es igual para cualquier producto: la partida, sus archivos y las fases generales (nuevo, diseño, aprobado, producción, listo, entregado, cancelado).
 - `backend/app/lineas/<linea>/`: lo propio de cada producto: qué datos pide (`config`), su catálogo, los pasos de su flujo (cada paso cae en una fase general) y cómo genera los archivos de producción. Hoy existe `litofano/` (el generador STL está en `lineas/litofano/generador.py`).
 - `frontend/src/app/lineas/`: las piezas de pantalla de cada línea (en litofanos: encuadre de la foto, forma, material y medidas).
 
-Para agregar una línea (por ejemplo letreros LED): crea `backend/app/lineas/letreros/` con una clase que herede de `Linea` (ver `lineas/base.py`), regístrala en `lineas/__init__.py`, y agrega sus textos en `frontend/src/app/lineas/registro.ts` y sus componentes en los `@switch` de `pedidos/`.
+Para agregar una línea (por ejemplo letreros LED): crea `backend/app/lineas/letreros/` con una clase que herede de `Linea` (ver `lineas/base.py`), regístrala en `lineas/__init__.py`, y agrega sus textos en `frontend/src/app/lineas/registro.ts` y sus componentes en los `@switch` de `partidas/`.
 
 ### Letreros LED (`lineas/letrero/`)
 Del texto, la fuente y el alto de letra salen las piezas listas para imprimir: carcasa (canal para la tira, pared, piso con colgador) y cubierta difusora por pieza. El letrero se corta solo en piezas que caben en la cama; donde el canal cruza el corte el LED pasa por ahí, y donde dos letras solo se tocan por la pared se abre un túnel en el piso.
@@ -22,7 +34,7 @@ Las piezas embonan con **colas de milano** en cada tramo de pared que cruza el c
 Todas las medidas (ancho de tira, holgura, alto del túnel, pared, cubierta, holgura entre piezas, tamaño máximo de pieza…) viven en **Perfiles LED** (menú superior), uno por tira o proveedor. El pedido elige su perfil y las medidas usadas quedan en `perfil.txt` dentro del ZIP. Las fuentes están en `backend/app/lineas/letrero/fuentes/` (Pacifico y Lobster, licencia OFL): para agregar otra, copia ahí su `.ttf`.
 
 ### Cubos de 4 fotos (`lineas/cubo/`)
-El pedido lleva **4 fotos** (en orden: frente, derecha, atrás, izquierda); el núcleo ya acepta varios archivos por pedido (`archivos`, se ven con `/api/pedidos/{id}/archivo?n=2`). Cada foto tiene su encuadre (acercar, mover a los lados y en altura) en el detalle del pedido.
+El pedido lleva **4 fotos** (en orden: frente, derecha, atrás, izquierda); el núcleo ya acepta varios archivos por pedido (`archivos`, se ven con `/api/partidas/{id}/archivo?n=2`). Cada foto tiene su encuadre (acercar, mover a los lados y en altura) en el detalle del pedido.
 
 Salen 6 piezas en el ZIP, con un `LEEME.txt` de impresión y armado:
 - **cara1–cara4** (blanco): cara de afuera plana y relieve hacia adentro, marco sólido y **cantos laterales a 45°** para que las esquinas embonen sin que se vea la unión. Se imprimen de pie.
@@ -75,12 +87,16 @@ npm start
 
 Abre http://localhost:4200
 
-## Flujo de un pedido
-1. **Nuevo pedido**: foto, cliente, producto, material, precio y anticipo.
-2. **Encuadre**: en el detalle del pedido, acerca y mueve la foto con las barras; el recuadro naranja marca lo que se imprime y la prueba rápida muestra cómo se verá. "Mejorar contraste" (activo por defecto) saca detalle en caras y sombras. Dale **Guardar encuadre**.
+## Flujo de una orden
+1. **+ Cotización**: cliente y fecha compromiso; luego **Agregar producto** (foto, producto, material, cantidad y precio). Una orden puede llevar varios productos de distintas líneas.
+2. Cuando el cliente acepta: **✓ Cliente aceptó** y registra el anticipo en **Cobros**.
+
+Para cada producto (litofano como ejemplo):
+1. Abre el producto desde la orden.
+2. **Encuadre**: en el detalle del producto, acerca y mueve la foto con las barras; el recuadro naranja marca lo que se imprime y la prueba rápida muestra cómo se verá. "Mejorar contraste" (activo por defecto) saca detalle en caras y sombras. Dale **Guardar encuadre**.
 3. **Generar STL**: crea el archivo y la vista previa encendida (5–15 s).
 4. **WhatsApp**: abre el chat con el cliente para mandarle la vista previa.
-5. Cambia el estado: Vista previa enviada → Aprobado → Imprimiendo → Listo → Entregado.
+5. Cambia el estado: Vista previa enviada → Aprobado → Imprimiendo → Listo. Para pasar a Imprimiendo la orden debe estar aceptada y con el anticipo pagado. La entrega se marca en la orden.
 6. **Descargar STL** y ábrelo en Creality Print con el proceso "0.12mm Litofano PETG".
 
 ## Pruebas del backend

@@ -75,7 +75,7 @@ export class Letrero3D implements OnDestroy {
         import('three/examples/jsm/controls/OrbitControls.js'),
       ]);
       this.T = T;
-      const base = `/api/lineas/letrero/pedidos/${id}/piezas`;
+      const base = `/api/lineas/letrero/partidas/${id}/piezas`;
       const nombres = await firstValueFrom(this.http.get<string[]>(base));
       const div = this.lienzo().nativeElement;
       const r = new T.WebGLRenderer({ antialias: true });

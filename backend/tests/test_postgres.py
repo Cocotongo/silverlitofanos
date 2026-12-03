@@ -55,3 +55,12 @@ def test_copia_la_base_sqlite_anterior(pg, monkeypatch):
         assert c.execute(text("SELECT nombre, pared FROM perfil_led")).one() == ("Tira", 9.2)
         nuevo = c.execute(text("INSERT INTO perfil_led (nombre, proveedor) VALUES ('b', '') RETURNING id")).scalar()
         assert nuevo == 4  # la secuencia sigue después de los ids copiados
+        # 0002: el pedido quedó como orden 5 con su partida, su cliente y el anticipo como pago
+        assert c.execute(text("SELECT orden_id, precio, estado FROM partida")).one() == (5, 399, "aprobado")
+        assert c.execute(text("SELECT estado FROM orden WHERE id = 5")).scalar() == "aceptada"
+        assert c.execute(text("SELECT monto FROM pago WHERE orden_id = 5")).scalar() == 100
+        assert c.execute(text("SELECT nombre FROM cliente")).scalar() == "Ana"
+        cli = c.execute(text("SELECT id FROM cliente")).scalar()
+        otra = c.execute(text(f"INSERT INTO orden (cliente_id, estado, notas, creado) VALUES ({cli}, 'cotizacion', '', "
+                              "now()) RETURNING id")).scalar()
+        assert otra == 6

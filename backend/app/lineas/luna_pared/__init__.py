@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from ...nucleo.modelos import Fase, Pedido
+from ...nucleo.modelos import Fase, Partida
 from ..base import Linea, Paso
 from . import generador
 
@@ -41,7 +41,7 @@ class LunaPared(Linea):
     archivo = None  # no lleva foto del cliente
     descarga = "luna_pared.zip"
 
-    def generar(self, pedido: Pedido, carpeta: Path) -> dict:
+    def generar(self, pedido: Partida, carpeta: Path) -> dict:
         c = ConfigLunaPared(**pedido.config)
         piezas = carpeta / "piezas"
         r = generador.generar(piezas, c.diametro, c.alto_relieve, c.material.value,

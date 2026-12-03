@@ -1,6 +1,9 @@
-"""Modelos comunes a todas las lineas de producto: el pedido y sus fases."""
+"""Modelos comunes a todas las lineas de producto: la partida (un producto de una orden) y sus fases.
+
+La orden de venta (cliente, folio, pagos, fecha compromiso) vive en app/ventas.
+"""
 import uuid
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Optional
 
@@ -9,7 +12,7 @@ from sqlmodel import Field, SQLModel
 
 
 class Fase(str, Enum):
-    """Fases generales por las que pasa cualquier pedido, sin importar la linea.
+    """Fases generales por las que pasa cualquier partida, sin importar la linea.
 
     Cada linea define sus propios pasos (estados) y dice a que fase pertenece cada uno,
     asi se puede ver un tablero unico de todo lo pendiente.
@@ -23,18 +26,20 @@ class Fase(str, Enum):
     cancelado = "cancelado"
 
 
-class Pedido(SQLModel, table=True):
+# fases que ya son trabajo de taller: para entrar a ellas la orden debe estar aceptada y con anticipo
+FASES_TALLER = {Fase.produccion, Fase.listo, Fase.entregado}
+
+
+class Partida(SQLModel, table=True):
+    """Un producto de una orden: su linea, su configuracion, sus archivos y su paso de produccion."""
     id: Optional[int] = Field(default=None, primary_key=True)
+    orden_id: int = Field(foreign_key="orden.id", index=True)
     linea: str = "litofano"
-    cliente: str
-    telefono: str = ""
-    canal: str = "WhatsApp"
     producto: str = ""
-    precio: float = 0
-    anticipo: float = 0
+    cantidad: int = Field(default=1, ge=1)
+    precio: float = 0  # precio unitario
     estado: str = "nuevo"  # uno de los pasos del flujo de su linea
     notas: str = ""
-    fecha_entrega: Optional[date] = None
     creado: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     carpeta: str = Field(default_factory=lambda: uuid.uuid4().hex)
     archivo: str = ""  # nombre del archivo que mando el cliente (foto, logo, dxf...)
@@ -45,14 +50,14 @@ class Pedido(SQLModel, table=True):
     generado: bool = False  # ya se generaron los archivos de produccion
     resumen: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
 
+    @property
+    def importe(self) -> float:
+        return round(self.precio * self.cantidad, 2)
 
-class PedidoCambios(SQLModel):
-    cliente: Optional[str] = None
-    telefono: Optional[str] = None
-    canal: Optional[str] = None
-    precio: Optional[float] = None
-    anticipo: Optional[float] = None
+
+class PartidaCambios(SQLModel):
+    cantidad: Optional[int] = Field(default=None, ge=1)
+    precio: Optional[float] = Field(default=None, ge=0)
     estado: Optional[str] = None
     notas: Optional[str] = None
-    fecha_entrega: Optional[date] = None
     config: Optional[dict[str, Any]] = None  # cambios parciales; se validan con la linea
