@@ -22,11 +22,13 @@ def pg():
     e.dispose()
 
 
-def test_base_vacia_llega_a_la_ultima(pg):
-    from app.nucleo.migracion import iniciar
+def test_base_vacia_llega_a_la_ultima(pg, monkeypatch, tmp_path):
+    from app.nucleo import migracion
 
-    iniciar(pg)
-    iniciar(pg)  # otra vez no hace nada
+    # sin esto copiaria (y renombraria) la base SQLite de las otras pruebas y las que siguen fallarian
+    monkeypatch.setattr(migracion, "SQLITE", tmp_path / "no-existe.db")
+    migracion.iniciar(pg)
+    migracion.iniciar(pg)  # otra vez no hace nada
     with pg.connect() as c:
         assert c.execute(text("SELECT version_num FROM alembic_version")).scalar()
 
