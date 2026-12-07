@@ -8,6 +8,7 @@ import { LetreroCampos, LetreroVista } from '../lineas/letrero/letrero';
 import { LitofanoCampos, LitofanoVista } from '../lineas/litofano/litofano';
 import { LunaCampos } from '../lineas/luna/luna';
 import { LunaParedCampos } from '../lineas/luna-pared/luna-pared';
+import { PanelVersiones } from '../diseno/panel-versiones';
 import { lineaUI } from '../lineas/registro';
 import { StandCampos } from '../lineas/stand/stand';
 import { urlWhatsapp } from '../ventas/ventas.service';
@@ -16,7 +17,7 @@ import { Partida, PartidaCambios, PartidasService, mensajeError } from './partid
 @Component({
   selector: 'app-detalle-partida',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, LitofanoVista, LitofanoCampos, LetreroVista, LetreroCampos, LunaCampos, LunaParedCampos, CuboCampos, CuboVista, StandCampos],
+  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, LitofanoVista, LitofanoCampos, LetreroVista, LetreroCampos, LunaCampos, LunaParedCampos, CuboCampos, CuboVista, PanelVersiones, StandCampos],
   template: `
     @if (pedido(); as p) {
       <a [routerLink]="['/ordenes', p.orden_id]">← {{ p.folio }} · {{ p.cliente }}</a>
@@ -48,8 +49,11 @@ import { Partida, PartidaCambios, PartidasService, mensajeError } from './partid
             <button (click)="generar()" [disabled]="generando()">
               {{ generando() ? ui().generando : p.generado ? 'Volver a generar' : ui().generar }}
             </button>
-            @if (p.generado) {
-              <a class="boton" [href]="servicio.urlDescarga(p.id)">{{ ui().descargar }}</a>
+            @if (p.version_aprobada) {
+              <a class="boton" [href]="urlAprobada(p)">{{ ui().descargar }} · v{{ p.version_aprobada }} aprobada</a>
+            } @else if (p.generado) {
+              <a class="boton" [class.secundario]="conDiseno()" [href]="servicio.urlDescarga(p.id)">
+                {{ ui().descargar }}{{ conDiseno() && p.version_aprobada === null ? ' (sin aprobar)' : '' }}</a>
             }
             @if (whatsapp(); as w) {
               <a class="boton verde" [href]="w" target="_blank" rel="noopener">WhatsApp</a>
@@ -59,6 +63,7 @@ import { Partida, PartidaCambios, PartidasService, mensajeError } from './partid
             <p class="nota">{{ r }}</p>
           }
           @if (error()) { <p class="error">{{ error() }}</p> }
+          @if (conDiseno()) { <app-panel-versiones [partida]="p" (cambio)="recargar($event)" /> }
         </div>
 
         <div class="tarjeta datos">
@@ -127,6 +132,8 @@ export class DetallePartida {
     const p = this.pedido();
     return p ? (this.servicio.linea(p.linea)?.productos.find((x) => x.id === p.producto)?.nombre ?? p.producto) : '';
   });
+  /** La línea tiene paso de diseño: el cliente debe aprobar una versión antes de producir. */
+  conDiseno = computed(() => !!this.servicio.linea(this.pedido()?.linea ?? '')?.flujo.some((x) => x.fase === 'diseno'));
   enTaller = computed(() => ['produccion', 'listo', 'entregado'].includes(this.pedido()?.fase ?? ''));
 
   whatsapp = computed(() => {
@@ -139,6 +146,18 @@ export class DetallePartida {
       next: (p) => this.pedido.set(p),
       error: () => this.error.set('No se encontró el producto.'),
     });
+  }
+
+  /** Liga de la versión aprobada; 0 = aprobada antes de que hubiera versiones (se baja lo generado). */
+  urlAprobada(p: Partida) {
+    return p.version_aprobada
+      ? `/api/partidas/${p.id}/versiones/${p.version_aprobada}/descarga`
+      : this.servicio.urlDescarga(p.id);
+  }
+
+  recargar(p: Partida | null) {
+    if (p) this.pedido.set(p);
+    else this.servicio.ver(this.id()).subscribe((x) => this.pedido.set(x));
   }
 
   cambiarConfig(config: Record<string, unknown>) {

@@ -1,3 +1,4 @@
+@if (!publico()) {
 <header class="barra">
   <a routerLink="/ordenes" class="marca">Sil<span>Ver</span></a>
   <nav>
@@ -9,6 +10,7 @@
     <a routerLink="/ordenes/nueva" class="boton">+ Cotización</a>
   </nav>
 </header>
+}
 <main>
   <router-outlet />
 </main>

@@ -11,10 +11,11 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ValidationError
 from sqlmodel import Session, col, select
 
+from ..diseno import servicio as diseno
 from ..lineas import LINEAS, linea
 from ..ventas import dominio, servicio
 from .db import ARCHIVOS, sesion
-from .modelos import Fase, Partida, PartidaCambios
+from .modelos import FASES_TALLER, Fase, Partida, PartidaCambios
 
 router = APIRouter(prefix="/api", tags=["partidas"])
 
@@ -35,6 +36,7 @@ class PartidaLeer(BaseModel):
     archivos: list[str]
     config: dict[str, Any]
     generado: bool
+    version_aprobada: Optional[int] = None
     resumen: dict[str, Any]
     folio: str
     orden_estado: str
@@ -56,7 +58,9 @@ def obtener(s: Session, partida_id: int) -> Partida:
 
 
 def leer(s: Session, p: Partida) -> PartidaLeer:
-    return PartidaLeer(**p.model_dump(), importe=p.importe, **servicio.datos_de_orden_para_partida(s, p))
+    datos = servicio.datos_de_orden_para_partida(s, p)
+    datos["bloqueo_produccion"] = datos["bloqueo_produccion"] or diseno.motivo_sin_diseno(p)
+    return PartidaLeer(**p.model_dump(), importe=p.importe, **datos)
 
 
 def validar(fn, *args):
@@ -68,6 +72,15 @@ def validar(fn, *args):
 
 def borrar_archivos(p: Partida) -> None:
     shutil.rmtree(carpeta(p), ignore_errors=True)
+
+
+def borrar_partida(s: Session, p: Partida) -> None:
+    """Quita la partida con sus versiones de diseño y sus archivos (sin hacer commit)."""
+    for v in diseno.versiones(s, p.id):
+        s.delete(v)
+    s.flush()
+    borrar_archivos(p)
+    s.delete(p)
 
 
 @router.get("/lineas")
@@ -157,10 +170,14 @@ def actualizar(partida_id: int, cambios: PartidaCambios, s: Session = Depends(se
             raise HTTPException(422, f"Estado no válido para {l.nombre}")
         servicio.rechazar(dominio.motivo_no_cambiar_paso(orden.estado, servicio.cuenta_de_orden(s, orden.id),
                                                           servicio.fase(p), paso.fase))
+        if paso.fase in FASES_TALLER and servicio.fase(p) not in FASES_TALLER:
+            servicio.rechazar(diseno.motivo_sin_diseno(p))
     if datos.get("config") is not None:
         nueva = validar(l.actualizar_config, p.config, datos["config"])
         if nueva != p.config:
+            diseno.al_cambiar_diseno(s, p)  # la version aprobada deja de valer
             p.config, p.generado, p.resumen = nueva, False, {}  # cambiaron los datos: hay que regenerar
+            datos.pop("estado", None)
     for k, v in datos.items():
         if k != "config" and v is not None:
             setattr(p, k, v)
@@ -174,8 +191,7 @@ def actualizar(partida_id: int, cambios: PartidaCambios, s: Session = Depends(se
 def borrar(partida_id: int, s: Session = Depends(sesion)):
     p = obtener(s, partida_id)
     servicio.rechazar(dominio.motivo_no_editar(servicio.obtener_orden(s, p.orden_id).estado))
-    borrar_archivos(p)
-    s.delete(p)
+    borrar_partida(s, p)
     s.commit()
 
 
