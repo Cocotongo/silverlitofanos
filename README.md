@@ -27,6 +27,10 @@ El contenedor `frontend` tiene un segundo sitio en el puerto **8081** (solo escu
 3. `docker compose up -d`. Desde ahí, **Copiar liga** y **Mandar por WhatsApp** usan esa dirección aunque abras SilVer por la VPN.
 4. Para apagarlo: `tailscale funnel --bg 8081 off` (o `tailscale funnel reset`).
 
+Protecciones del sitio público:
+- La liga vence 7 días después de que se responde (aprobar o pedir cambios) y 30 días después de enviarla si nadie responde; luego el cliente ve «Esta liga ya venció». Se cambian con `SILVER_LIGA_DIAS_RESPUESTA` y `SILVER_LIGA_DIAS_SIN_RESPUESTA`.
+- nginx limita a 2 peticiones por segundo por IP y 6 respuestas (aprobar / cambios) por minuto; de más, responde 429.
+
 ## Base de datos
 - Migraciones con **Alembic** en `backend/migraciones/`; la app las corre sola al arrancar. Para un cambio de tablas: `cd backend && alembic revision --autogenerate -m "qué cambia"`.
 - En el servidor, la primera vez que arranca con PostgreSQL vacío copia `datos/pedidos.db` (SQLite de antes) y la deja renombrada como respaldo. Los pedidos anteriores quedan como órdenes con una partida y el anticipo como pago.
@@ -125,8 +129,9 @@ Catálogo y precios de litofanos: `productos` en `backend/app/lineas/litofano/__
 
 ## Automatización después de cada merge
 - **Pruebas en GitHub** (`.github/workflows/pruebas.yml`): en cada PR y en cada push a `main` corren las pruebas del backend (`pytest`, Python 3.12) y el build del frontend (`npm run build`, Node 22). Si algo falla, el PR lo muestra en rojo antes de fusionarlo.
-- **Despliegue solo en el servidor Docker** (`tools/actualizar_servidor.sh`): revisa si `main` tiene commits nuevos; si los tiene hace `git pull --ff-only` y `docker compose up -d --build`, si no, no hace nada. Ponlo en cron cada 5 minutos y cada merge queda desplegado a más tardar unos minutos después:
+- **Despliegue solo en el servidor Docker** (`tools/actualizar_servidor.sh`): revisa si `main` tiene commits nuevos; si los tiene hace `git pull --ff-only`, reconstruye bajando la versión más nueva de las imágenes base (`docker compose build --pull`, con parches de seguridad de nginx, Python y Postgres) y levanta todo; si no, no hace nada. Ponlo en cron cada 5 minutos y cada merge queda desplegado a más tardar unos minutos después:
   ```
   */5 * * * * /ruta/a/silverlitofanos/tools/actualizar_servidor.sh >> $HOME/silver-actualizar.log 2>&1
+  30 4 * * 0 SILVER_FORZAR=1 /ruta/a/silverlitofanos/tools/actualizar_servidor.sh >> $HOME/silver-actualizar.log 2>&1
   ```
-  Los pedidos y archivos están en `./datos` (volumen del compose) y no se tocan. La rama se cambia con `SILVER_RAMA`.
+  La segunda línea reconstruye cada domingo aunque no haya merges, para que los parches lleguen igual. Los pedidos y archivos están en `./datos` (volumen del compose) y no se tocan. La rama se cambia con `SILVER_RAMA`.

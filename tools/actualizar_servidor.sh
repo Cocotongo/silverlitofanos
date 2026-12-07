@@ -5,6 +5,9 @@
 # docker compose up -d --build. Si no, sale sin hacer nada.
 # Pensado para cron cada 5 minutos:
 #   */5 * * * * /ruta/a/silverlitofanos/tools/actualizar_servidor.sh >> $HOME/silver-actualizar.log 2>&1
+# Y una vez por semana, para bajar parches de seguridad de las imágenes base (nginx, Python, Postgres)
+# aunque no haya merges:
+#   30 4 * * 0 SILVER_FORZAR=1 /ruta/a/silverlitofanos/tools/actualizar_servidor.sh >> $HOME/silver-actualizar.log 2>&1
 #
 # Los pedidos y archivos viven en ./datos (volumen del compose), así que no se tocan.
 set -euo pipefail
@@ -30,7 +33,7 @@ fi
     remoto_sha="$(git rev-parse "origin/$RAMA")"
 
     # También reconstruye si version.json falta o no es del commit actual.
-    if [[ "$local_sha" == "$remoto_sha" ]] && grep -q "\"${local_sha:0:7}\"" backend/version.json 2>/dev/null; then
+    if [[ "${SILVER_FORZAR:-0}" != "1" && "$local_sha" == "$remoto_sha" ]] && grep -q "\"${local_sha:0:7}\"" backend/version.json 2>/dev/null; then
       exit 0
     fi
 
@@ -41,7 +44,11 @@ fi
     printf '{"version": %s, "commit": "%s", "fecha": "%s"}\n' \
       "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)" \
       "$(git log -1 --format=%cd --date=format:'%Y-%m-%d %H:%M')" > backend/version.json
-    docker compose up -d --build
+    # Baja la versión más nueva (con parches) de las imágenes base: build --pull para
+    # node/nginx/python y pull para postgres. Luego levanta todo.
+    docker compose build --pull
+    docker compose pull --quiet db
+    docker compose up -d
     docker image prune -f >/dev/null
     echo "$(date '+%F %T') listo: $(git log -1 --format='%h %s')"
   }

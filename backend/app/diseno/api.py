@@ -137,6 +137,8 @@ def _por_token(s: Session, token: str) -> VersionDiseno:
     v = s.exec(select(VersionDiseno).where(VersionDiseno.token == token)).first()
     if not v:
         raise HTTPException(404, "Esta liga no existe o ya no es válida.")
+    if servicio.liga_vencida(v):
+        raise HTTPException(410, "Esta liga ya venció. Si necesitas ver tu diseño, pídenos una nueva.")
     return v
 
 
