@@ -1,0 +1,73 @@
+import io
+import os
+import tempfile
+import zipfile
+
+os.environ.setdefault("SILVER_DATOS", tempfile.mkdtemp())
+
+from fastapi.testclient import TestClient  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
+
+from app.main import app  # noqa: E402
+from ayuda import nueva_partida  # noqa: E402
+
+cliente = TestClient(app)
+
+
+def logo_jpg() -> bytes:
+    """Logo redondo oscuro con detalles claros, sobre fondo blanco (como suelen llegar)."""
+    im = Image.new("RGB", (400, 400), "white")
+    d = ImageDraw.Draw(im)
+    d.ellipse((40, 40, 360, 360), fill=(110, 20, 40))
+    d.rectangle((150, 120, 250, 280), fill="white")
+    buf = io.BytesIO()
+    im.save(buf, "JPEG")
+    return buf.getvalue()
+
+
+def test_linea_registrada():
+    lineas = {l["id"]: l for l in cliente.get("/api/lineas").json()}
+    s = lineas["stand"]
+    assert {p["id"] for p in s["productos"]} == {"stand-cuadrado", "stand-vertical", "stand-horizontal"}
+    assert s["archivo"]["requerido"] is False
+
+
+def test_stand_con_logo_genera_piezas_qr_y_nfc():
+    r = nueva_partida(cliente, data={"cliente": "Yes&Chic", "linea": "stand", "producto": "stand-vertical",
+                                     "config": '{"nombre": "Yes&Chic", "nfc_enlace": "https://wa.me/528100000000"}'},
+                      files={"archivo": ("logo.jpg", logo_jpg(), "image/jpeg")})
+    assert r.status_code == 201, r.text
+    p = r.json()
+    assert p["precio"] == 450 and p["config"]["formato"] == "vertical"
+    g = cliente.post(f"/api/partidas/{p['id']}/generar")
+    assert g.status_code == 200, g.text
+    res = g.json()["resumen"]
+    assert res["medidas"] == "120×180 mm" and res["piezas"] == 4 and res["gramos"] > 30
+    assert cliente.get(f"/api/partidas/{p['id']}/previa").headers["content-type"] == "image/png"
+    z = zipfile.ZipFile(io.BytesIO(cliente.get(f"/api/partidas/{p['id']}/descarga").content))
+    nombres = z.namelist()
+    assert {"qr_para_imprimir.pdf", "LEEME.txt", "vista_frente.png"} <= set(nombres)
+    assert sum(n.endswith(".stl") for n in nombres) == 4 and any("_logo_" in n for n in nombres)
+    leeme = z.read("LEEME.txt").decode()
+    assert "NFC" in leeme and "https://wa.me/528100000000" in leeme
+
+
+def test_stand_sin_logo_usa_iniciales_y_sin_nfc():
+    r = nueva_partida(cliente, data={"cliente": "Ana", "linea": "stand", "producto": "stand-horizontal",
+                                     "config": '{"nombre": "Fancy Coquette", "nfc": false, "redes": '
+                                               '[{"tipo": "tiktok", "enlace": "https://tiktok.com/@fancy"}]}'})
+    assert r.status_code == 201, r.text
+    g = cliente.post(f"/api/partidas/{r.json()['id']}/generar")
+    assert g.status_code == 200, g.text
+    z = zipfile.ZipFile(io.BytesIO(cliente.get(f"/api/partidas/{r.json()['id']}/descarga").content))
+    assert "etiqueta NTAG213" not in z.read("LEEME.txt").decode()
+
+
+def test_validaciones():
+    r = nueva_partida(cliente, data={"cliente": "Ana", "linea": "stand", "producto": "stand-cuadrado"})
+    pid = r.json()["id"]
+    assert cliente.patch(f"/api/partidas/{pid}", json={"config": {"color_placa": {"nombre": "x", "hex": "rojo"}}}).status_code == 422
+    assert cliente.patch(f"/api/partidas/{pid}", json={"config": {"formato": "redondo"}}).status_code == 422
+    malo = nueva_partida(cliente, data={"cliente": "Ana", "linea": "stand", "producto": "stand-cuadrado"},
+                         files={"archivo": ("logo.svg", b"<svg/>", "image/svg+xml")})
+    assert malo.status_code == 400

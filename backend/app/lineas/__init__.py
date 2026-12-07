@@ -7,8 +7,9 @@ from .letrero import Letrero
 from .litofano import Litofano
 from .luna import Luna
 from .luna_pared import LunaPared
+from .stand import Stand
 
-LINEAS: dict[str, Linea] = {l.id: l for l in (Litofano(), Letrero(), Luna(), Cubo(), LunaPared())}
+LINEAS: dict[str, Linea] = {l.id: l for l in (Litofano(), Letrero(), Luna(), Cubo(), LunaPared(), Stand())}
 
 
 def linea(linea_id: str) -> Linea:
