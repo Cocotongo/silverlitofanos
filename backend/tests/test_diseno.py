@@ -1,0 +1,90 @@
+import io
+import os
+import tempfile
+
+os.environ["SILVER_DATOS"] = tempfile.mkdtemp()
+
+from fastapi.testclient import TestClient  # noqa: E402
+from PIL import Image  # noqa: E402
+
+from app.main import app  # noqa: E402
+from ayuda import nueva_partida  # noqa: E402
+
+cliente = TestClient(app)
+
+
+def foto():
+    buf = io.BytesIO()
+    Image.linear_gradient("L").resize((200, 150)).save(buf, "JPEG")
+    buf.seek(0)
+    return {"archivo": ("f.jpg", buf, "image/jpeg")}
+
+
+def litofano():
+    r = nueva_partida(cliente, data={"cliente": "Rosa María Pérez", "telefono": "8112345678", "linea": "litofano",
+                                     "producto": "panel-100"}, files=foto())
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_versiones_y_liga_publica():
+    p = litofano()
+    pid = p["id"]
+    assert "apruebe el diseño" in cliente.get(f"/api/partidas/{pid}").json()["bloqueo_produccion"]
+    assert cliente.post(f"/api/partidas/{pid}/versiones").status_code == 409  # sin generar
+    cliente.post(f"/api/partidas/{pid}/generar")
+
+    v1 = cliente.post(f"/api/partidas/{pid}/versiones").json()
+    assert v1["numero"] == 1 and v1["estado"] == "enviada" and v1["archivo"] == "litofano.zip" and len(v1["token"]) > 20
+    assert cliente.get(f"/api/partidas/{pid}").json()["estado"] == "previa_enviada"  # pasa a diseño
+
+    # el cliente pide cambios desde la liga
+    pub = cliente.get(f"/api/publico/diseno/{v1['token']}").json()
+    assert pub == {**pub, "cliente": "Rosa", "numero": 1, "estado": "enviada", "ultima": True}
+    assert "precio" not in pub and "telefono" not in pub
+    assert cliente.get(f"/api/publico/diseno/{v1['token']}/previa").content[:4] == b"\x89PNG"
+    assert cliente.post(f"/api/publico/diseno/{v1['token']}/cambios", json={"comentario": "  "}).status_code == 422
+    c = cliente.post(f"/api/publico/diseno/{v1['token']}/cambios", json={"comentario": "Más claro, porfa"}).json()
+    assert c["estado"] == "cambios" and c["comentario"] == "Más claro, porfa"
+    assert cliente.post(f"/api/publico/diseno/{v1['token']}/aprobar").status_code == 409  # ya respondida
+
+    # se ajusta, se regenera y se manda v2; v1 queda como estaba
+    cliente.patch(f"/api/partidas/{pid}", json={"config": {"zoom": 1.5}})
+    cliente.post(f"/api/partidas/{pid}/generar")
+    v2 = cliente.post(f"/api/partidas/{pid}/versiones").json()
+    v3 = cliente.post(f"/api/partidas/{pid}/versiones").json()  # se mandó otra antes de que respondiera
+    lista = cliente.get(f"/api/partidas/{pid}/versiones").json()
+    assert [(v["numero"], v["estado"]) for v in lista] == [(1, "cambios"), (2, "reemplazada"), (3, "enviada")]
+    assert cliente.get(f"/api/publico/diseno/{v2['token']}").json()["ultima"] is False
+    assert cliente.post(f"/api/publico/diseno/{v2['token']}/aprobar").status_code == 409
+
+    a = cliente.post(f"/api/publico/diseno/{v3['token']}/aprobar").json()
+    assert a["estado"] == "aprobada" and a["respondida_en"]
+    p = cliente.get(f"/api/partidas/{pid}").json()
+    assert p["version_aprobada"] == 3 and p["estado"] == "aprobado" and p["bloqueo_produccion"] is None
+    z = cliente.get(f"/api/partidas/{pid}/versiones/3/descarga")
+    assert z.status_code == 200 and z.content[:2] == b"PK" and "_v3.zip" in z.headers["content-disposition"]
+    assert cliente.get(f"/api/partidas/{pid}/versiones/3/previa").content[:4] == b"\x89PNG"
+
+    # cambiar el diseño antes de producir quita la aprobacion
+    b = cliente.patch(f"/api/partidas/{pid}", json={"config": {"zoom": 2}}).json()
+    assert b["version_aprobada"] is None and b["estado"] == "previa_enviada" and "apruebe" in b["bloqueo_produccion"]
+    assert cliente.get(f"/api/partidas/{pid}/versiones").json()[-1]["estado"] == "reemplazada"
+
+    # aprobado en taller (por WhatsApp) y a produccion
+    cliente.post(f"/api/partidas/{pid}/generar")
+    v4 = cliente.post(f"/api/partidas/{pid}/versiones").json()
+    assert cliente.post(f"/api/partidas/{pid}/versiones/{v4['numero']}/aprobar").json()["version_aprobada"] == 4
+    assert cliente.patch(f"/api/partidas/{pid}", json={"estado": "imprimiendo"}).status_code == 200
+    assert cliente.post(f"/api/partidas/{pid}/versiones").status_code == 409  # ya en produccion
+
+    assert cliente.get("/api/publico/diseno/no-existe").status_code == 404
+    assert cliente.delete(f"/api/partidas/{pid}").status_code == 204  # se lleva sus versiones
+    assert cliente.get(f"/api/publico/diseno/{v4['token']}").status_code == 404
+
+
+def test_lineas_sin_paso_de_diseno_no_piden_aprobacion():
+    r = nueva_partida(cliente, data={"cliente": "Luis", "linea": "luna", "producto": "luna-100"})
+    p = cliente.get(f"/api/partidas/{r.json()['id']}").json()  # ya aceptada y pagada
+    assert p["bloqueo_produccion"] is None
+    assert cliente.patch(f"/api/partidas/{p['id']}", json={"estado": "imprimiendo"}).status_code == 200

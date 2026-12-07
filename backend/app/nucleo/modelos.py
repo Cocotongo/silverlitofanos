@@ -48,6 +48,9 @@ class Partida(SQLModel, table=True):
     # datos propios de la linea (p. ej. forma, material y encuadre del litofano)
     config: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
     generado: bool = False  # ya se generaron los archivos de produccion
+    # numero de la version de diseño que aprobo el cliente (app/diseno); 0 = aprobada antes de que
+    # existieran las versiones; None = sin aprobar
+    version_aprobada: Optional[int] = None
     resumen: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
 
     @property

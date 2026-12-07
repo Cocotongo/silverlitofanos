@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image  # noqa: E402
 
 from app.main import app  # noqa: E402
-from ayuda import nueva_partida  # noqa: E402
+from ayuda import aprobar_diseno, nueva_partida  # noqa: E402
 
 cliente = TestClient(app)
 
@@ -55,13 +55,16 @@ def test_flujo_panel():
     z = cliente.get(f"/api/partidas/{p['id']}/descarga")
     assert z.status_code == 200 and z.content[:2] == b"PK"
 
+    assert cliente.patch(f"/api/partidas/{p['id']}", json={"config": {"material": "petg"}}).json()["generado"]
+    b = cliente.patch(f"/api/partidas/{p['id']}", json={"config": {"material": "pla"}}).json()
+    assert b["generado"] is False and b["config"]["material"] == "pla" and b["config"]["ancho"] == 100
+    assert cliente.patch(f"/api/partidas/{p['id']}", json={"estado": "imprimiendo"}).status_code == 409  # sin aprobar
+    aprobar_diseno(cliente, p["id"])
     a = cliente.patch(f"/api/partidas/{p['id']}", json={"estado": "imprimiendo", "cantidad": 2}).json()
     assert a["estado"] == "imprimiendo" and a["cantidad"] == 2 and a["importe"] == 798 and a["generado"]
     assert a["folio"] == f"OV-{a['orden_id']:04d}" and a["cliente"] == "Ana López" and a["fase"] == "produccion"
     assert a["orden_estado"] == "aceptada"
-    assert cliente.patch(f"/api/partidas/{p['id']}", json={"config": {"material": "petg"}}).json()["generado"]
-    b = cliente.patch(f"/api/partidas/{p['id']}", json={"config": {"material": "pla"}}).json()
-    assert b["generado"] is False and b["config"]["material"] == "pla" and b["config"]["ancho"] == 100
+    assert cliente.patch(f"/api/partidas/{p['id']}", json={"config": {"material": "petg"}}).status_code == 409
 
     assert any(x["id"] == p["id"] for x in cliente.get("/api/partidas?estado=imprimiendo").json())
     assert cliente.get("/api/partidas?linea=letreros").json() == []
