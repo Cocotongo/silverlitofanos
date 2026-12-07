@@ -29,6 +29,8 @@ export class App {
   );
 
   constructor() {
+    // el cliente que abre su liga no necesita (ni puede leer desde internet) la versión
+    if (location.pathname.startsWith('/aprobar/')) return;
     inject(HttpClient)
       .get<Version>('/api/version')
       .subscribe({

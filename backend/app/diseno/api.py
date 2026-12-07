@@ -1,4 +1,5 @@
 """Rutas de versiones de diseño: las del taller y la liga publica que abre el cliente."""
+import os
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -17,6 +18,20 @@ from . import servicio
 from .modelos import EstadoVersion, VersionDiseno
 
 router = APIRouter(prefix="/api", tags=["diseño"])
+
+
+class Publicacion(BaseModel):
+    url_publica: Optional[str]
+
+
+@router.get("/diseno/publicacion", response_model=Publicacion)
+def publicacion():
+    """Dirección con la que el cliente abre la liga (SILVER_URL_PUBLICA, p. ej. el Funnel de Tailscale).
+
+    Sin definir, el taller usa la dirección con la que abrió SilVer.
+    """
+    url = os.environ.get("SILVER_URL_PUBLICA", "").strip().rstrip("/")
+    return Publicacion(url_publica=url or None)
 
 
 class VersionLeer(BaseModel):

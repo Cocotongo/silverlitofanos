@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 
 import { Partida } from '../partidas/partidas.service';
 
@@ -64,9 +64,21 @@ export class DisenoService {
     return `${this.api}/partidas/${partidaId}/versiones/${numero}/descarga`;
   }
 
+  /** Dirección pública configurada en el servidor (SILVER_URL_PUBLICA); null = la de este navegador. */
+  private urlPublica = signal<string | null>(null);
+  private urlPedida = false;
+
   /** Liga que se le manda al cliente para aprobar o pedir cambios. */
   ligaPublica(token: string) {
-    return `${location.origin}/aprobar/${token}`;
+    if (!this.urlPedida) {
+      // se pide la primera vez que el taller arma una liga (no en la página pública del cliente)
+      this.urlPedida = true;
+      this.http.get<{ url_publica: string | null }>(`${this.api}/diseno/publicacion`).subscribe({
+        next: (r) => this.urlPublica.set(r.url_publica),
+        error: () => {},
+      });
+    }
+    return `${this.urlPublica() ?? location.origin}/aprobar/${token}`;
   }
 
   verPublico(token: string) {

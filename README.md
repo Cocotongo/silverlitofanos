@@ -17,7 +17,15 @@ Controla el negocio de punta a punta: cotización → orden de venta → producc
 - La liga `/aprobar/<token>` es pública (sin menú, para celular): el cliente ve su diseño y pulsa **Apruebo** o **Quiero cambios** con un comentario. Solo ve su nombre, el producto y el folio; ni precios ni teléfono.
 - Si el cliente aprueba por WhatsApp o en persona, **Aprobó por WhatsApp** la marca desde el taller.
 - Producción descarga la versión aprobada. Las líneas con paso de diseño (litofanos, cubos, letreros) no pasan a producción sin una versión aprobada. Si se cambia el diseño antes de producir, la aprobación se quita; ya en producción no se puede cambiar.
-- Para que la liga sirva fuera de tu red, la app tiene que estar publicada en internet (por ejemplo con un túnel); la liga usa la dirección con la que abres SilVer.
+- La liga se publica en internet con **Tailscale Funnel**, pero solo la página de aprobación (ver abajo). El resto de SilVer sigue solo en tu red o por la VPN.
+
+### Publicar la liga de aprobación (Tailscale Funnel)
+El contenedor `frontend` tiene un segundo sitio en el puerto **8081** (solo escucha en el propio servidor) que únicamente deja pasar `/aprobar/...`, `/api/publico/...` y los archivos de la app. Órdenes, clientes, precios y taller responden 404 desde internet.
+
+1. En el servidor, con Tailscale ya instalado: `tailscale funnel --bg 8081`. La primera vez te da una liga para activar HTTPS y Funnel en tu tailnet. Al final muestra tu dirección pública, algo como `https://servidor.tu-red.ts.net`.
+2. En el archivo `.env` junto al `docker-compose.yml`: `SILVER_URL_PUBLICA=https://servidor.tu-red.ts.net`
+3. `docker compose up -d`. Desde ahí, **Copiar liga** y **Mandar por WhatsApp** usan esa dirección aunque abras SilVer por la VPN.
+4. Para apagarlo: `tailscale funnel --bg 8081 off` (o `tailscale funnel reset`).
 
 ## Base de datos
 - Migraciones con **Alembic** en `backend/migraciones/`; la app las corre sola al arrancar. Para un cambio de tablas: `cd backend && alembic revision --autogenerate -m "qué cambia"`.
