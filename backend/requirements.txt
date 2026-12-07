@@ -11,3 +11,5 @@ scikit-image>=0.24
 svgelements>=1.9
 alembic>=1.13
 psycopg[binary]>=3.2
+segno>=1.6
+reportlab>=4.0

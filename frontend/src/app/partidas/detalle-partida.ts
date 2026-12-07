@@ -9,13 +9,14 @@ import { LitofanoCampos, LitofanoVista } from '../lineas/litofano/litofano';
 import { LunaCampos } from '../lineas/luna/luna';
 import { LunaParedCampos } from '../lineas/luna-pared/luna-pared';
 import { lineaUI } from '../lineas/registro';
+import { StandCampos } from '../lineas/stand/stand';
 import { urlWhatsapp } from '../ventas/ventas.service';
 import { Partida, PartidaCambios, PartidasService, mensajeError } from './partidas.service';
 
 @Component({
   selector: 'app-detalle-partida',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, LitofanoVista, LitofanoCampos, LetreroVista, LetreroCampos, LunaCampos, LunaParedCampos, CuboCampos, CuboVista],
+  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, LitofanoVista, LitofanoCampos, LetreroVista, LetreroCampos, LunaCampos, LunaParedCampos, CuboCampos, CuboVista, StandCampos],
   template: `
     @if (pedido(); as p) {
       <a [routerLink]="['/ordenes', p.orden_id]">← {{ p.folio }} · {{ p.cliente }}</a>
@@ -76,6 +77,7 @@ import { Partida, PartidaCambios, PartidasService, mensajeError } from './partid
             @case ('luna') { <app-luna-campos [valor]="$any(p.config)" (cambio)="cambiarConfig($event)" /> }
             @case ('luna_pared') { <app-luna-pared-campos [valor]="$any(p.config)" (cambio)="cambiarConfig($event)" /> }
             @case ('cubo') { <app-cubo-campos [valor]="$any(p.config)" (cambio)="cambiarConfig($event)" /> }
+            @case ('stand') { <app-stand-campos [valor]="$any(p.config)" (cambio)="cambiarConfig($event)" /> }
           }
           <div class="doble">
             <div><label>Cantidad</label>
