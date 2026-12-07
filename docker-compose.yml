@@ -20,6 +20,8 @@ services:
     environment:
       # Al primer arranque con PostgreSQL vacio copia ./datos/pedidos.db (SQLite) y la deja como respaldo.
       SILVER_DB_URL: postgresql+psycopg://silver:${SILVER_DB_CLAVE:-silver}@db:5432/silver
+      # Dirección pública de la liga de aprobación (Tailscale Funnel), p. ej. https://servidor.tu-red.ts.net
+      SILVER_URL_PUBLICA: ${SILVER_URL_PUBLICA:-}
     depends_on:
       db:
         condition: service_healthy
@@ -33,3 +35,5 @@ services:
       - backend
     ports:
       - "8080:80"
+      # sitio público (solo aprobación de diseño); solo escucha en el propio servidor, lo publica el Funnel
+      - "127.0.0.1:8081:81"

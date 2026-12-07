@@ -88,3 +88,10 @@ def test_lineas_sin_paso_de_diseno_no_piden_aprobacion():
     p = cliente.get(f"/api/partidas/{r.json()['id']}").json()  # ya aceptada y pagada
     assert p["bloqueo_produccion"] is None
     assert cliente.patch(f"/api/partidas/{p['id']}", json={"estado": "imprimiendo"}).status_code == 200
+
+
+def test_url_publica(monkeypatch):
+    monkeypatch.delenv("SILVER_URL_PUBLICA", raising=False)
+    assert cliente.get("/api/diseno/publicacion").json() == {"url_publica": None}
+    monkeypatch.setenv("SILVER_URL_PUBLICA", "https://servidor.tu-red.ts.net/")
+    assert cliente.get("/api/diseno/publicacion").json() == {"url_publica": "https://servidor.tu-red.ts.net"}
