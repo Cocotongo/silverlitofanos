@@ -38,9 +38,10 @@ fi
     git checkout --quiet "$RAMA"
     git pull --ff-only --quiet origin "$RAMA"
     # La imagen no lleva .git: la versión que muestra la app va en version.json.
-    printf '{"version": %s, "commit": "%s", "fecha": "%s"}\n' \
+    # publicado = ahora (hora del servidor): cuando esta versión quedó en línea.
+    printf '{"version": %s, "commit": "%s", "fecha": "%s", "publicado": "%s"}\n' \
       "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)" \
-      "$(git log -1 --format=%cd --date=format:'%Y-%m-%d %H:%M')" > backend/version.json
+      "$(git log -1 --format=%cd --date=format:'%Y-%m-%d %H:%M')" "$(date '+%Y-%m-%d %H:%M')" > backend/version.json
     docker compose up -d --build
     docker image prune -f >/dev/null
     echo "$(date '+%F %T') listo: $(git log -1 --format='%h %s')"
