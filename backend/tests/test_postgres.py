@@ -12,8 +12,12 @@ pytestmark = pytest.mark.skipif(not URL, reason="sin SILVER_DB_PRUEBA (PostgreSQ
 
 
 @pytest.fixture
-def pg():
+def pg(monkeypatch):
+    from app.nucleo import migracion
     from app.nucleo.db import crear_engine
+
+    # que iniciar() no copie (y renombre) la base SQLite que usan las demás pruebas de la sesión
+    monkeypatch.setattr(migracion, "SQLITE", Path(tempfile.mkdtemp()) / "no-existe.db")
 
     e = crear_engine(URL)
     with e.begin() as c:

@@ -11,6 +11,7 @@ import { LunaParedCampos } from '../lineas/luna-pared/luna-pared';
 import { PanelVersiones } from '../diseno/panel-versiones';
 import { lineaUI } from '../lineas/registro';
 import { urlWhatsapp } from '../ventas/ventas.service';
+import { TallerService } from '../taller/taller.service';
 import { Partida, PartidaCambios, PartidasService, mensajeError } from './partidas.service';
 
 @Component({
@@ -73,6 +74,11 @@ import { Partida, PartidaCambios, PartidasService, mensajeError } from './partid
             </select>
             @if (p.bloqueo_produccion && !enTaller()) {
               <p class="candado">🔒 Para pasar a producción: {{ p.bloqueo_produccion }}</p>
+            } @else if (!enTaller() && p.fase !== 'cancelado') {
+              <button class="producir" (click)="producir()" [disabled]="mandando()">
+                {{ mandando() ? 'Mandando…' : 'Mandar a producción' }}</button>
+            } @else if (p.fase === 'produccion') {
+              <p class="nota">En el taller · <a routerLink="/taller">ver tablero</a></p>
             }
           </div>
           @switch (p.linea) {
@@ -110,6 +116,7 @@ import { Partida, PartidaCambios, PartidasService, mensajeError } from './partid
     .datos { display: grid; gap: 12px; }
     .doble { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .nota { color: var(--suave); font-size: .85rem; margin: 8px 0 0; }
+    .producir { margin-top: 8px; width: 100%; min-height: 44px; }
     .candado { background: var(--borde); padding: 8px 10px; border-radius: 8px; font-size: .88rem; margin: 8px 0 0; }
     p { margin: 0; }
     @media (max-width: 760px) { .rejilla { grid-template-columns: 1fr; } }
@@ -132,6 +139,8 @@ export class DetallePartida {
   });
   /** La línea tiene paso de diseño: el cliente debe aprobar una versión antes de producir. */
   conDiseno = computed(() => !!this.servicio.linea(this.pedido()?.linea ?? '')?.flujo.some((x) => x.fase === 'diseno'));
+  private taller = inject(TallerService);
+  mandando = signal(false);
   enTaller = computed(() => ['produccion', 'listo', 'entregado'].includes(this.pedido()?.fase ?? ''));
 
   whatsapp = computed(() => {
@@ -156,6 +165,22 @@ export class DetallePartida {
   recargar(p: Partida | null) {
     if (p) this.pedido.set(p);
     else this.servicio.ver(this.id()).subscribe((x) => this.pedido.set(x));
+  }
+
+  /** Crea su ruta de estaciones (y asigna impresora) y la pasa a producción. */
+  producir() {
+    this.mandando.set(true);
+    this.error.set('');
+    this.taller.producir(this.id()).subscribe({
+      next: () => {
+        this.mandando.set(false);
+        this.recargar(null);
+      },
+      error: (e) => {
+        this.mandando.set(false);
+        this.error.set(mensajeError(e, 'No se pudo mandar a producción.'));
+      },
+    });
   }
 
   cambiarConfig(config: Record<string, unknown>) {

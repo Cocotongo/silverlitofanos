@@ -4,6 +4,7 @@ Ejecutar:  uvicorn app.main:app --reload   (desde la carpeta backend)
 
 - app/ventas/: clientes, ordenes (cotizacion -> orden de venta -> entrega) y pagos.
 - app/diseno/: versiones de diseño que se mandan al cliente y su aprobacion (liga publica).
+- app/produccion/: taller (impresoras, estaciones, tareas, tablero y cola de impresion).
 - app/nucleo/: partidas (cada producto de una orden), sus archivos y la base de datos.
 - app/lineas/: un modulo por linea de producto (que datos pide, que genera, sus pasos).
 """
@@ -12,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .diseno import api as diseno
 from .lineas import LINEAS
+from .produccion import api as taller
 from .nucleo import partidas
 from .nucleo.db import engine
 from .nucleo.migracion import iniciar
@@ -26,6 +28,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:4200"], allo
 app.include_router(ventas.router)
 app.include_router(partidas.router)
 app.include_router(diseno.router)
+app.include_router(taller.router)
 app.include_router(version_router)
 for l in LINEAS.values():
     if l.router:

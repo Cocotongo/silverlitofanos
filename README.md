@@ -19,6 +19,14 @@ Controla el negocio de punta a punta: cotización → orden de venta → producc
 - Producción descarga la versión aprobada. Las líneas con paso de diseño (litofanos, cubos, letreros) no pasan a producción sin una versión aprobada. Si se cambia el diseño antes de producir, la aprobación se quita; ya en producción no se puede cambiar.
 - Para que la liga sirva fuera de tu red, la app tiene que estar publicada en internet (por ejemplo con un túnel); la liga usa la dirección con la que abres SilVer.
 
+## Taller (`backend/app/produccion/`)
+- **Taller** (menú) es el tablero de piso: una columna por estación (Por iniciar, Impresión 3D, Postproceso, Ensamble eléctrico, Control de calidad, Empaque). Cada línea define su ruta; la luna, por ejemplo, va Impresión → Eléctrico → Calidad → Empaque.
+- **Mandar a producción** (en el tablero o en el producto) revisa los candados (orden aceptada, 50% de anticipo, diseño aprobado), crea las tareas de la ruta y asigna la impresión a la impresora con menos horas en cola. Las líneas multicolor solo van a impresoras con AMS.
+- Cada tarjeta tiene botones grandes para tablet: **Iniciar**, **Pausar** (con motivo), **Terminar** (en impresión se pueden anotar los gramos reales) y **Falló** (regresa a la cola y cuenta el intento). Al terminar la última estación el producto queda **Listo**.
+- **Mi estación**: en la tablet elige tu estación arriba y solo verás esa columna; se recuerda en ese dispositivo. El tablero se actualiza solo cada 30 s.
+- **Cola de impresión**: una columna por impresora con lo que imprime, lo que sigue (por fecha de entrega) y las horas de cama pendientes. Una impresora no puede tener dos impresiones en curso; el trabajo se puede pasar a otra impresora mientras no haya empezado.
+- **Impresoras**: medidas de cama, multicolor y gramos por hora (con eso se estiman las horas). Vienen la Ender-3 V3 KE y la Bambu Lab P2S Combo; ajusta los g/h a tus perfiles reales.
+
 ## Base de datos
 - Migraciones con **Alembic** en `backend/migraciones/`; la app las corre sola al arrancar. Para un cambio de tablas: `cd backend && alembic revision --autogenerate -m "qué cambia"`.
 - En el servidor, la primera vez que arranca con PostgreSQL vacío copia `datos/pedidos.db` (SQLite de antes) y la deja renombrada como respaldo. Los pedidos anteriores quedan como órdenes con una partida y el anticipo como pago.
@@ -103,7 +111,7 @@ Para cada producto (litofano como ejemplo):
 2. **Encuadre**: en el detalle del producto, acerca y mueve la foto con las barras; el recuadro naranja marca lo que se imprime y la prueba rápida muestra cómo se verá. "Mejorar contraste" (activo por defecto) saca detalle en caras y sombras. Dale **Guardar encuadre**.
 3. **Generar STL**: crea el archivo y la vista previa encendida (5–15 s).
 4. **WhatsApp**: abre el chat con el cliente para mandarle la vista previa.
-5. Cambia el estado: Vista previa enviada → Aprobado → Imprimiendo → Listo. Para pasar a Imprimiendo la orden debe estar aceptada y con el anticipo pagado. La entrega se marca en la orden.
+5. Cambia el estado: Vista previa enviada → Aprobado. Luego **Mandar a producción** y el avance se lleva en **Taller** hasta Listo. Para producir, la orden debe estar aceptada y con el anticipo pagado. La entrega se marca en la orden.
 6. **Descargar STL** y ábrelo en Creality Print con el proceso "0.12mm Litofano PETG".
 
 ## Pruebas del backend

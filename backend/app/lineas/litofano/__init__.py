@@ -75,6 +75,7 @@ class Litofano(Linea):
         {"id": "cilindro-80", "nombre": "Lámpara cilindro Ø80 × 100 mm", "precio": 649,
          "config": {"forma": "cilindro", "diametro": 80, "alto": 100}},
     ]
+    estaciones = ("impresion", "calidad", "empaque")  # ruta en el taller (app/produccion)
     flujo = [
         Paso("nuevo", "Nuevo", Fase.nuevo),
         Paso("previa_enviada", "Vista previa enviada", Fase.diseno),
