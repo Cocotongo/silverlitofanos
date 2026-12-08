@@ -84,3 +84,14 @@ def test_cuatro_redes_caben_en_los_tres_formatos():
         # los QR no se enciman entre ellos
         v = d["ventanas"]
         assert all(not v[i].intersects(v[j]) for i in range(4) for j in range(i + 1, 4))
+
+
+def test_placa_lleva_orejas_en_las_esquinas():
+    from app.lineas.stand import ConfigStand, banner, generador
+
+    b = banner(ConfigStand(formato="cuadrado"), None)
+    _, piezas, pasos = generador.construir(b)
+    x0, y0, z0, x1, y1, z1 = piezas["placa"].bounding_box()
+    r = generador.OREJA_DIAM / 2
+    assert x0 < -r + 0.5 and y0 < -r + 0.5 and x1 > b.ancho + r - 0.5   # sobresalen de la placa
+    assert any("orejas" in p for p in pasos["placa"])

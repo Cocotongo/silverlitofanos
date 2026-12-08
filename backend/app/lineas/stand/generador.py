@@ -20,6 +20,9 @@ from skimage import measure
 
 DENSIDAD_PLA = 1.24
 MIN_TRAZO = 0.8  # mm: lo minimo que saca limpio una boquilla de 0.4
+# orejas anti-levantamiento: discos delgados en las 4 esquinas de la placa (siempre van; se cortan al terminar)
+OREJA_DIAM = 16.0
+OREJA_ALTO = 0.4  # 2 capas de 0.2
 _AQUI = Path(__file__).parent
 F_SANS = str(_AQUI.parent / "letrero" / "fuentes" / "Montserrat-Bold.ttf")
 F_SANS_REG = F_SANS
@@ -431,13 +434,20 @@ def base_2d(b: Banner):
     return cuerpo, ranura, leyenda, nfc, tope, y_ranura
 
 
+def orejas(b: Banner):
+    """Discos en las esquinas: abajo son rectas; arriba van sobre la curva del redondeo."""
+    e = b.radio * (1 - 2 ** -0.5)  # punto de la curva a 45 grados
+    centros = [(0, 0), (b.ancho, 0), (e, b.alto - e), (b.ancho - e, b.alto - e)]
+    return unary_union([Point(x, y).buffer(OREJA_DIAM / 2, 48) for x, y in centros])
+
+
 def construir(b: Banner):
     d = disenar(b)
     g = b.grosor
     placa = prisma(d["placa"], 0, g)
     placa = placa - prisma(d["zona_tarjeta"].exterior.buffer(0.3), g - 0.4, g + 1)   # guia para pegar
     color = prisma(d["relieve"], g, g + b.relieve) + prisma(d["marcos"], g, g + b.marco_qr)
-    placa_total = placa + color
+    placa_total = placa + color + prisma(orejas(b), 0, OREJA_ALTO)
     extra = {}
     if d["logo"] is not None:
         placa_total = placa_total - prisma(d["guia_logo"].boundary.buffer(0.25), g - 0.4, g + 1)
@@ -453,7 +463,8 @@ def construir(b: Banner):
     piezas = {"placa": placa_total, "tarjeta_bancaria": tarjeta, "base": base, **extra}
     capas = 0.2
     cambios = {
-        "placa": [f"Pausa / cambio de filamento en Z = {g + capas:.2f} mm: {b.nombre_placa} -> {b.nombre_relieve}"],
+        "placa": [f"Pausa / cambio de filamento en Z = {g + capas:.2f} mm: {b.nombre_placa} -> {b.nombre_relieve}",
+                  f"Trae orejas de {OREJA_DIAM:g} mm en las esquinas para que no se levanten: córtalas con cúter al terminar"],
         "tarjeta_bancaria": [f"Pausa / cambio de filamento en Z = {b.tarjeta_grosor + capas:.2f} mm: {b.nombre_relieve} -> {b.nombre_texto}"],
         "base": (["Al terminar: pegar la etiqueta NFC en el hueco de abajo y taparla con fieltro o patitas de hule"] if b.nfc else [])
                 + [f"Pausa / cambio de filamento en Z = {A + capas:.2f} mm: {b.nombre_relieve} -> {b.nombre_texto} (los topes del "
