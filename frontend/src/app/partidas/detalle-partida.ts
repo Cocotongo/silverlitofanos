@@ -55,7 +55,8 @@ import { Partida, PartidaCambios, PartidasService, mensajeError } from './partid
               <a class="boton" [class.secundario]="conDiseno()" [href]="servicio.urlDescarga(p.id)">
                 {{ ui().descargar }}{{ conDiseno() && p.version_aprobada === null ? ' (sin aprobar)' : '' }}</a>
             }
-            @if (whatsapp(); as w) {
+            <!-- con paso de diseño, el WhatsApp con la liga de aprobación está en el panel de versiones -->
+            @if (!conDiseno() && whatsapp(); as w) {
               <a class="boton verde" [href]="w" target="_blank" rel="noopener">WhatsApp</a>
             }
           </div>
