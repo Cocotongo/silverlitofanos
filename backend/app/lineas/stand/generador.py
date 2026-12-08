@@ -186,7 +186,7 @@ def caja_redonda(x0, y0, x1, y1, r):
 # íconos de redes: dibujos de referencia (iconos/<tipo>.png, negro = relieve) vectorizados una vez
 ICONOS = _AQUI / "iconos"
 # grosor de linea del dibujo como fraccion del diametro (los de contorno se engruesan si quedan finos)
-TRAZO_ICONO = {"whatsapp": 0.043, "web": 0.027}
+TRAZO_ICONO = {"whatsapp": 0.043, "web": 0.027, "nice": 0.05}
 _iconos: dict = {}
 
 

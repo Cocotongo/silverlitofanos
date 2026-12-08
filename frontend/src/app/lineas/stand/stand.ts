@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 
 import { LineaUI } from '../lineas';
 
-export type TipoRed = 'facebook' | 'instagram' | 'whatsapp' | 'tiktok' | 'web';
+export type TipoRed = 'facebook' | 'instagram' | 'whatsapp' | 'tiktok' | 'web' | 'nice';
 
 export interface Red {
   tipo: TipoRed;
@@ -78,6 +78,7 @@ const REDES: { id: TipoRed; nombre: string }[] = [
   { id: 'whatsapp', nombre: 'WhatsApp' },
   { id: 'tiktok', nombre: 'TikTok' },
   { id: 'web', nombre: 'Página web' },
+  { id: 'nice', nombre: 'Nice' },
 ];
 
 const COLORES: { campo: 'color_placa' | 'color_relieve' | 'color_texto'; texto: string }[] = [
