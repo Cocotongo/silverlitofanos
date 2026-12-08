@@ -95,3 +95,11 @@ def test_placa_lleva_orejas_en_las_esquinas():
     r = generador.OREJA_DIAM / 2
     assert x0 < -r + 0.5 and y0 < -r + 0.5 and x1 > b.ancho + r - 0.5   # sobresalen de la placa
     assert any("orejas" in p for p in pasos["placa"])
+
+
+def test_icono_nice_disponible():
+    from app.lineas.stand import ConfigStand, generador
+
+    c = ConfigStand(redes=[{"tipo": "nice", "enlace": "https://nice.com.mx"}])
+    assert c.redes[0].tipo.value == "nice"
+    assert generador.icono("nice", 20).area > 100

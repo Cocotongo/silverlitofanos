@@ -30,6 +30,7 @@ class TipoRed(str, Enum):
     whatsapp = "whatsapp"
     tiktok = "tiktok"
     web = "web"
+    nice = "nice"
 
 
 class Red(BaseModel):
