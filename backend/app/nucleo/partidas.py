@@ -12,6 +12,7 @@ from pydantic import BaseModel, ValidationError
 from sqlmodel import Session, col, select
 
 from ..diseno import servicio as diseno
+from ..produccion import servicio as taller
 from ..lineas import LINEAS, linea
 from ..ventas import dominio, servicio
 from .db import ARCHIVOS, sesion
@@ -78,6 +79,7 @@ def borrar_partida(s: Session, p: Partida) -> None:
     """Quita la partida con sus versiones de diseño y sus archivos (sin hacer commit)."""
     for v in diseno.versiones(s, p.id):
         s.delete(v)
+    taller.borrar_todas(s, p.id)
     s.flush()
     borrar_archivos(p)
     s.delete(p)
@@ -178,9 +180,15 @@ def actualizar(partida_id: int, cambios: PartidaCambios, s: Session = Depends(se
             diseno.al_cambiar_diseno(s, p)  # la version aprobada deja de valer
             p.config, p.generado, p.resumen = nueva, False, {}  # cambiaron los datos: hay que regenerar
             datos.pop("estado", None)
+    antes = servicio.fase(p)
     for k, v in datos.items():
         if k != "config" and v is not None:
             setattr(p, k, v)
+    despues = servicio.fase(p)
+    if despues == Fase.produccion and antes not in FASES_TALLER:
+        taller.asegurar_tareas(s, p)
+    elif despues not in FASES_TALLER and antes in FASES_TALLER:
+        taller.quitar_abiertas(s, p)
     s.add(p)
     s.commit()
     s.refresh(p)

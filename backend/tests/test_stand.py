@@ -71,3 +71,16 @@ def test_validaciones():
     malo = nueva_partida(cliente, data={"cliente": "Ana", "linea": "stand", "producto": "stand-cuadrado"},
                          files={"archivo": ("logo.svg", b"<svg/>", "image/svg+xml")})
     assert malo.status_code == 400
+
+
+def test_cuatro_redes_caben_en_los_tres_formatos():
+    from app.lineas.stand import ConfigStand, banner, generador
+
+    redes = [{"tipo": t, "enlace": f"https://x.com/{t}"} for t in ("facebook", "instagram", "whatsapp", "tiktok")]
+    for formato in ("cuadrado", "vertical", "horizontal"):
+        c = ConfigStand(formato=formato, redes=redes, nombre="Yes & Chic", subtitulo="Accesorios")
+        d = generador.disenar(banner(c, None))
+        assert len(d["ventanas"]) == 4
+        # los QR no se enciman entre ellos
+        v = d["ventanas"]
+        assert all(not v[i].intersects(v[j]) for i in range(4) for j in range(i + 1, 4))

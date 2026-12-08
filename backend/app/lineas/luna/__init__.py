@@ -29,6 +29,7 @@ class Luna(Linea):
         {"id": "luna-150", "nombre": "Lámpara luna Ø150 mm", "precio": 699, "config": {"diametro": 150}},
         {"id": "luna-100", "nombre": "Lámpara luna Ø100 mm", "precio": 499, "config": {"diametro": 100}},
     ]
+    estaciones = ("impresion", "electrico", "calidad", "empaque")  # ruta en el taller (app/produccion)
     flujo = [
         Paso("nuevo", "Nuevo", Fase.nuevo),
         Paso("aprobado", "Aprobado", Fase.aprobado),

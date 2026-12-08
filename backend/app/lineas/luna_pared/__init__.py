@@ -29,6 +29,7 @@ class LunaPared(Linea):
         {"id": "luna-pared-40", "nombre": "Luna de pared Ø40 cm", "precio": 2499, "config": {"diametro": 400}},
         {"id": "luna-pared-60", "nombre": "Luna de pared Ø60 cm", "precio": 4999, "config": {"diametro": 600}},
     ]
+    estaciones = ("impresion", "postproceso", "electrico", "calidad", "empaque")  # ruta en el taller (app/produccion)
     flujo = [
         Paso("nuevo", "Nuevo", Fase.nuevo),
         Paso("aprobado", "Aprobado", Fase.aprobado),

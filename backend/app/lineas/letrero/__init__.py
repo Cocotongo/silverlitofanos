@@ -325,6 +325,7 @@ class Letrero(Linea):
         {"id": "letrero-mediano", "nombre": "Letrero LED mediano (hasta 1 m)", "precio": 1900,
          "config": {"altura": 120}},
     ]
+    estaciones = ("impresion", "postproceso", "electrico", "calidad", "empaque")  # ruta en el taller (app/produccion)
     flujo = [
         Paso("nuevo", "Nuevo", Fase.nuevo),
         Paso("diseno_enviado", "Diseño enviado", Fase.diseno),
