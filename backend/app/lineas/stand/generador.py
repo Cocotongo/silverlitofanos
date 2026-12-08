@@ -270,10 +270,42 @@ def logo_forma(b: Banner, alto):
     return texto(letras_logo(b), F_SERIF, alto)
 
 
+def _redes_rejilla(b: Banner, x0, y0, x1, y1):
+    """Dos columnas, cada red con su icono a la izquierda del QR (para 3-4 redes en espacios bajos)."""
+    n = len(b.redes)
+    filas = -(-n // 2)
+    alto_f = (y1 - y0) / filas
+    ancho_c = (x1 - x0) / 2
+    d_ic = min(20, ancho_c - b.qr - 4.4 - 6 - 2, alto_f - 6)
+    if alto_f < b.qr + 5 or d_ic < 10:
+        raise ValueError(f"No caben {n} redes con QR de {b.qr:g} mm en este formato; "
+                         "quita una red o baja el tamaño del QR")
+    pos = []
+    for k in range(n):
+        f, c = divmod(k, 2)
+        en_fila = min(2, n - f * 2)
+        cx = (x0 + x1) / 2 + (c - (en_fila - 1) / 2) * ancho_c
+        cy = y1 - (f + 0.5) * alto_f
+        celda = d_ic + 6 + b.qr + 4.4
+        xi = cx - celda / 2 + d_ic / 2
+        xq = cx + celda / 2 - 2.2 - b.qr / 2
+        pos.append(((xi, cy), (xq, cy)))
+    return _colocar_redes(b, pos, d_ic)
+
+
+def _colocar_redes(b: Banner, pos, d_ic):
+    iconos, marcos, ventanas = [], [], []
+    for red, ((ix, iy), (qx, qy)) in zip(b.redes, pos):
+        iconos.append(affinity.translate(icono(red.tipo, d_ic), ix, iy))
+        v = box(qx - b.qr / 2, qy - b.qr / 2, qx + b.qr / 2, qy + b.qr / 2)
+        ventanas.append(v)
+        marcos.append(v.buffer(2.2, join_style=1).difference(v))
+    return iconos, marcos, ventanas
+
+
 def _redes(b: Banner, x0, y0, x1, y1, modo):
     """Acomoda las redes en el rectangulo dado. modo 'filas': icono a la izq. del QR; 'columnas': icono arriba."""
     n = len(b.redes)
-    iconos, marcos, ventanas = [], [], []
     if modo == "filas":
         paso = min(34, (y1 - y0) / max(n, 1))
         if paso < b.qr + 5:
@@ -284,21 +316,28 @@ def _redes(b: Banner, x0, y0, x1, y1, modo):
         cent = (y0 + y1) / 2
         pos = [((xi, cent + (n - 1) / 2 * paso - k * paso), (xq, cent + (n - 1) / 2 * paso - k * paso)) for k in range(n)]
     else:
-        paso = min(40, (x1 - x0) / max(n, 1))
-        if paso < b.qr + 5:
-            raise ValueError(f"No caben {n} redes con QR de {b.qr:g} mm en este formato")
-        d_ic = min(20, y1 - y0 - b.qr - 10)
-        alto = d_ic + 6 + b.qr + 4.4
-        ytop = (y0 + y1) / 2 + alto / 2
+        # una fila si caben; si no, dos filas (p. ej. 4 redes = 2 arriba y 2 abajo)
+        filas = 1 if (x1 - x0) / max(n, 1) >= b.qr + 5 else 2
+        por_fila = -(-n // filas)
+        paso = min(40, (x1 - x0) / max(por_fila, 1))
+        d_ic = min(20, (y1 - y0) / filas - b.qr - 10)
+        alto = d_ic + 6 + b.qr + 4.4          # icono + QR con su marco
+        sep = 4                                # entre filas
+        if (paso < b.qr + 5 or d_ic < 10) and filas == 2:
+            return _redes_rejilla(b, x0, y0, x1, y1)
+        if paso < b.qr + 5 or d_ic < 10:
+            raise ValueError(f"No caben {n} redes con QR de {b.qr:g} mm en este formato; "
+                             "quita una red o baja el tamaño del QR")
+        ytop0 = (y0 + y1) / 2 + (filas * alto + (filas - 1) * sep) / 2
         cx = (x0 + x1) / 2
-        pos = [((cx + (k - (n - 1) / 2) * paso, ytop - d_ic / 2),
-                (cx + (k - (n - 1) / 2) * paso, ytop - d_ic - 6 - 2.2 - b.qr / 2)) for k in range(n)]
-    for red, ((ix, iy), (qx, qy)) in zip(b.redes, pos):
-        iconos.append(affinity.translate(icono(red.tipo, d_ic), ix, iy))
-        v = box(qx - b.qr / 2, qy - b.qr / 2, qx + b.qr / 2, qy + b.qr / 2)
-        ventanas.append(v)
-        marcos.append(v.buffer(2.2, join_style=1).difference(v))
-    return iconos, marcos, ventanas
+        pos = []
+        for k in range(n):
+            f, c = divmod(k, por_fila)
+            en_fila = min(por_fila, n - f * por_fila)
+            x = cx + (c - (en_fila - 1) / 2) * paso
+            ytop = ytop0 - f * (alto + sep)
+            pos.append(((x, ytop - d_ic / 2), (x, ytop - d_ic - 6 - 2.2 - b.qr / 2)))
+    return _colocar_redes(b, pos, d_ic)
 
 
 def disenar(b: Banner):
