@@ -13,7 +13,7 @@ from fontTools.ttLib import TTFont
 from manifold3d import CrossSection, FillRule, Manifold
 from PIL import Image, ImageDraw
 from shapely import affinity
-from shapely.geometry import LineString, Point, Polygon, box
+from shapely.geometry import Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 from skimage import measure
@@ -180,31 +180,38 @@ def caja_redonda(x0, y0, x1, y1, r):
     return box(x0 + r, y0 + r, x1 - r, y1 - r).buffer(r, quad_segs=16)
 
 
-# íconos genéricos (24 mm)
+# íconos de redes: dibujos de referencia (iconos/<tipo>.png, negro = relieve) vectorizados una vez
+ICONOS = _AQUI / "iconos"
+# grosor de linea del dibujo como fraccion del diametro (los de contorno se engruesan si quedan finos)
+TRAZO_ICONO = {"whatsapp": 0.043, "web": 0.027}
+_iconos: dict = {}
+
+
+def _icono_base(tipo):
+    """Forma del icono con diametro 1 y centro en (0, 0)."""
+    if tipo not in _iconos:
+        forma = logo_de_png(str(ICONOS / f"{tipo}.png"), 100, simplificar=0.08)["forma"]
+        x0, y0, x1, y1 = forma.bounds
+        e = 1 / max(x1 - x0, y1 - y0)
+        _iconos[tipo] = affinity.scale(affinity.translate(forma, -(x0 + x1) / 2, -(y0 + y1) / 2), e, e, origin=(0, 0))
+    return _iconos[tipo]
+
+
 def icono(tipo, d=24):
-    r = d / 2
-    if tipo == "facebook":
-        f = colocar(texto("f", F_SANS, d * 0.62), 0.6, -1.2)
-        return Point(0, 0).buffer(r, 64).difference(f)
     if tipo == "instagram":
+        r = d / 2
         ext = caja_redonda(-r, -r, r, r, d * 0.28)
         anillo = ext.difference(caja_redonda(-r + 2, -r + 2, r - 2, r - 2, d * 0.28 - 2))
         lente = Point(0, 0).buffer(d * 0.24).difference(Point(0, 0).buffer(d * 0.24 - 2))
         return unary_union([anillo, lente, Point(r * 0.52, r * 0.52).buffer(1.3)])
-    if tipo == "whatsapp":
-        burbuja = Point(0, 0).buffer(r - 1).difference(Point(0, 0).buffer(r - 3))
-        cola = Polygon([(-r * 0.55, -r * 0.62), (-r * 0.95, -r * 1.0), (-r * 0.45, -r * 0.8)]).buffer(0.4)
-        ang = np.radians(np.linspace(200, 290, 20))
-        arco = LineString(np.c_[np.cos(ang), np.sin(ang)] * r * 0.38 + [r * 0.12, r * 0.12])
-        tel = unary_union([arco.buffer(1.4), Point(*arco.coords[0]).buffer(2.1), Point(*arco.coords[-1]).buffer(2.1)])
-        return unary_union([burbuja, cola, tel])
-    if tipo == "tiktok":
-        nota = unary_union([affinity.scale(Point(-r * 0.25, -r * 0.45).buffer(r * 0.3), 1.25, 1),
-                            box(-r * 0.03 + r * 0.06, -r * 0.45, r * 0.19, r * 0.75),
-                            Polygon([(r * 0.19, r * 0.75), (r * 0.6, r * 0.45), (r * 0.6, r * 0.2), (r * 0.19, r * 0.45)])])
-        return nota.union(Point(0, 0).buffer(r).difference(Point(0, 0).buffer(r - 1.6)))
-    return colocar(texto("WWW", F_SANS, d * 0.3), 0, 0, d, d).union(
-        Point(0, 0).buffer(r).difference(Point(0, 0).buffer(r - 1.6)))
+    forma = affinity.scale(_icono_base(tipo if (ICONOS / f"{tipo}.png").exists() else "web"), d, d, origin=(0, 0))
+    if tipo == "web" and d < 16:   # chico, las letras WWW se empastan: queda el globo con la banda vacia
+        forma = unary_union([p for p in getattr(forma, "geoms", [forma])
+                             if not (abs(p.centroid.y) < 0.12 * d and p.area < 0.02 * d * d)])
+    trazo = TRAZO_ICONO.get(tipo, 0) * d
+    if trazo and trazo < MIN_TRAZO + 0.2:   # lineas muy finas para la boquilla de 0.4: se engruesan
+        forma = forma.buffer((MIN_TRAZO + 0.2 - trazo) / 2, join_style=1)
+    return forma
 
 
 # ------------------------------------------------------------------ 3D
