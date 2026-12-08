@@ -132,7 +132,12 @@ export class PanelVersiones {
 
   cargar(id: number) {
     this.servicio.listar(id).subscribe({
-      next: (l) => this.versiones.set(l),
+      next: (l) => {
+        this.versiones.set(l);
+        // si hay una versión esperando al cliente, deja a la mano su liga y el botón de WhatsApp
+        const pendiente = l.at(-1);
+        if (!this.nueva() && pendiente?.estado === 'enviada') this.nueva.set(pendiente);
+      },
       error: () => this.error.set('No se pudieron cargar las versiones.'),
     });
   }
