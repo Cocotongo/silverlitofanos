@@ -8,6 +8,16 @@ interface Version {
   version: number | null;
   commit: string | null;
   fecha: string | null;
+  publicado: string | null;
+}
+
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/** «2026-12-07 16:25» → «7 dic 2026, 16:25». */
+export function fechaCorta(f: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/.exec(f);
+  if (!m) return f;
+  return `${Number(m[3])} ${MESES[Number(m[2]) - 1]} ${m[1]}${m[4] ? ', ' + m[4] : ''}`;
 }
 
 @Component({
@@ -17,8 +27,10 @@ interface Version {
   styleUrl: './app.css',
 })
 export class App {
-  /** «SilVer v12 · abc1234 · 2026-11-20 18:00»: sube con cada PR fusionado. */
+  /** «SilVer v34 · publicada 7 dic 2026, 16:25»: el número sube con cada PR fusionado. */
   protected version = signal('');
+  /** Detalle al pasar el mouse: commit y su fecha. */
+  protected detalleVersion = signal('Versión desplegada');
   /** Página pública para el cliente (aprobar diseño): sin menú ni versión. */
   protected publico = toSignal(
     inject(Router).events.pipe(
@@ -34,10 +46,15 @@ export class App {
     inject(HttpClient)
       .get<Version>('/api/version')
       .subscribe({
-        next: (v) =>
-          this.version.set(
-            v.version ? `SilVer v${v.version} · ${v.commit} · ${v.fecha}` : 'SilVer versión desconocida',
-          ),
+        next: (v) => {
+          if (!v.version) {
+            this.version.set('SilVer versión desconocida');
+            return;
+          }
+          const publicado = v.publicado ?? v.fecha;
+          this.version.set(`SilVer v${v.version}${publicado ? ' · publicada ' + fechaCorta(publicado) : ''}`);
+          this.detalleVersion.set(`Versión ${v.version} · commit ${v.commit} del ${v.fecha}`);
+        },
         error: () => this.version.set(''),
       });
   }

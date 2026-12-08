@@ -3,7 +3,7 @@
   <a routerLink="/ordenes" class="marca">Sil<span>Ver</span></a>
   <nav>
     @if (version()) {
-      <span class="version" title="Versión desplegada">{{ version() }}</span>
+      <span class="version" [title]="detalleVersion()">{{ version() }}</span>
     }
     <a routerLink="/ordenes" routerLinkActive="activo" [routerLinkActiveOptions]="{ exact: true }" class="enlace">Órdenes</a>
     <a routerLink="/letreros/perfiles" routerLinkActive="activo" class="enlace">Perfiles LED</a>

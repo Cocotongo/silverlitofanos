@@ -9,13 +9,14 @@ import { LetreroNuevo } from '../lineas/letrero/letrero';
 import { LitofanoNuevo } from '../lineas/litofano/litofano';
 import { LunaNuevo } from '../lineas/luna/luna';
 import { LunaParedNuevo } from '../lineas/luna-pared/luna-pared';
+import { StandNuevo } from '../lineas/stand/stand';
 import { VentasService } from '../ventas/ventas.service';
 import { PartidasService, mensajeError } from './partidas.service';
 
 @Component({
   selector: 'app-nueva-partida',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, CurrencyPipe, RouterLink, LitofanoNuevo, LetreroNuevo, LunaNuevo, LunaParedNuevo],
+  imports: [ReactiveFormsModule, CurrencyPipe, RouterLink, LitofanoNuevo, LetreroNuevo, LunaNuevo, LunaParedNuevo, StandNuevo],
   template: `
     <a [routerLink]="['/ordenes', id()]">← {{ orden()?.folio ?? 'Orden' }}@if (orden(); as o) { · {{ o.cliente.nombre }} }</a>
     <h1>Agregar producto</h1>
@@ -62,6 +63,7 @@ import { PartidasService, mensajeError } from './partidas.service';
         </div>
         @switch (linea()?.id) {
           @case ('litofano') { <app-litofano-nuevo (config)="config.set($event)" /> }
+          @case ('stand') { <app-stand-nuevo [base]="$any(producto()?.config)" (config)="config.set($event)" /> }
         }
         <div class="doble">
           <div><label for="cantidad">Cantidad</label><input id="cantidad" type="number" min="1" step="1" formControlName="cantidad" /></div>
