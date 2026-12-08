@@ -37,6 +37,7 @@ class Cubo(Linea):
     productos = [
         {"id": "cubo-80", "nombre": "Cubo de 4 fotos 80 mm", "precio": 999, "config": {"lado": 80}},
     ]
+    estaciones = ("impresion", "electrico", "calidad", "empaque")  # ruta en el taller (app/produccion)
     flujo = [
         Paso("nuevo", "Nuevo", Fase.nuevo),
         Paso("previa_enviada", "Vista previa enviada", Fase.diseno),

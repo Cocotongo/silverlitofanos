@@ -42,6 +42,9 @@ class Linea:
     archivo: ClassVar[Optional[Archivo]] = None
     descarga: ClassVar[str] = "produccion.zip"  # archivo que produce generar(), dentro de la carpeta
     router: ClassVar[Optional[APIRouter]] = None  # rutas extra propias de la linea
+    # estaciones del taller por las que pasa (ids de app/produccion/modelos.ESTACIONES), en orden
+    estaciones: ClassVar[tuple[str, ...]] = ("impresion", "calidad", "empaque")
+    multicolor: ClassVar[bool] = False  # sus impresiones cambian de color: se mandan a una impresora con AMS
 
     def producto(self, producto_id: str) -> Optional[dict[str, Any]]:
         return next((p for p in self.productos if p["id"] == producto_id), None)
@@ -67,6 +70,7 @@ class Linea:
 
     def describir(self) -> dict[str, Any]:
         return {"id": self.id, "nombre": self.nombre, "productos": self.productos,
+                "estaciones": list(self.estaciones),
                 "flujo": [{"id": p.id, "nombre": p.nombre, "fase": p.fase.value} for p in self.flujo],
                 "archivo": self.archivo and {"etiqueta": self.archivo.etiqueta, "acepta": self.archivo.acepta,
                                              "requerido": self.archivo.requerido,

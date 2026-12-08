@@ -34,6 +34,21 @@ export const routes: Routes = [
     loadComponent: () => import('./lineas/letrero/perfiles-led').then((m) => m.PerfilesLed),
   },
   {
+    path: 'taller',
+    title: 'Taller',
+    loadComponent: () => import('./taller/tablero').then((m) => m.TableroTaller),
+  },
+  {
+    path: 'taller/cola',
+    title: 'Cola de impresión',
+    loadComponent: () => import('./taller/cola').then((m) => m.ColaImpresion),
+  },
+  {
+    path: 'taller/impresoras',
+    title: 'Impresoras',
+    loadComponent: () => import('./taller/impresoras').then((m) => m.Impresoras),
+  },
+  {
     // liga pública que se le manda al cliente (sin menú)
     path: 'aprobar/:token',
     title: 'Tu diseño · SilVer',

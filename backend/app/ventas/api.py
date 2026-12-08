@@ -10,6 +10,7 @@ from sqlmodel import Field, Session, SQLModel, col, or_, select
 from ..nucleo.db import sesion
 from ..nucleo.modelos import Fase
 from ..nucleo.partidas import borrar_partida
+from ..produccion import servicio as taller
 from . import dominio, servicio
 from .modelos import Cliente, ClienteCambios, ClienteDatos, EstadoOrden, Orden, Pago
 from .servicio import OrdenLeer, leer_orden, obtener_orden, rechazar
@@ -193,6 +194,8 @@ def entregar(orden_id: int, s: Session = Depends(sesion)):
 def cancelar(orden_id: int, s: Session = Depends(sesion)):
     o = obtener_orden(s, orden_id)
     rechazar(dominio.motivo_no_cancelar(o.estado))
+    for p in servicio.partidas_de(s, o.id):
+        taller.quitar_abiertas(s, p)
     _mover_partidas(s, o, Fase.cancelado)
     o.estado = EstadoOrden.cancelada
     s.add(o)

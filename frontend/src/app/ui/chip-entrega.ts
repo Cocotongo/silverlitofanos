@@ -19,7 +19,7 @@ import { EstadoOrden, diasPara, esUrgente } from '../ventas/ventas.service';
     }
   `,
   styles: `
-    .entrega { font-size: .82rem; color: var(--suave); white-space: nowrap; }
+    .entrega { font-size: .82rem; color: var(--suave); }
     .entrega.urgente { color: var(--mal); font-weight: 600; }
   `,
 })
