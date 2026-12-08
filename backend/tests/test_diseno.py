@@ -79,6 +79,14 @@ def test_versiones_y_liga_publica():
     assert cliente.post(f"/api/partidas/{pid}/versiones").status_code == 409  # ya en produccion
 
     assert cliente.get("/api/publico/diseno/no-existe").status_code == 404
+    # una semana después de responder, la liga vence
+    from app.diseno import servicio
+    servicio.DIAS_TRAS_RESPUESTA, antes = -1, servicio.DIAS_TRAS_RESPUESTA
+    try:
+        r = cliente.get(f"/api/publico/diseno/{v4['token']}")
+        assert r.status_code == 410 and "venció" in r.json()["detail"]
+    finally:
+        servicio.DIAS_TRAS_RESPUESTA = antes
     assert cliente.delete(f"/api/partidas/{pid}").status_code == 204  # se lleva sus versiones
     assert cliente.get(f"/api/publico/diseno/{v4['token']}").status_code == 404
 
@@ -95,3 +103,21 @@ def test_url_publica(monkeypatch):
     assert cliente.get("/api/diseno/publicacion").json() == {"url_publica": None}
     monkeypatch.setenv("SILVER_URL_PUBLICA", "https://servidor.tu-red.ts.net/")
     assert cliente.get("/api/diseno/publicacion").json() == {"url_publica": "https://servidor.tu-red.ts.net"}
+
+
+def test_liga_vence():
+    from datetime import datetime, timedelta, timezone
+
+    from app.diseno import servicio
+    from app.diseno.modelos import VersionDiseno
+
+    ahora = datetime.now(timezone.utc)
+    nueva = VersionDiseno(partida_id=1, numero=1, creado=ahora - timedelta(days=29))
+    assert not servicio.liga_vencida(nueva, ahora)
+    assert servicio.liga_vencida(VersionDiseno(partida_id=1, numero=1, creado=ahora - timedelta(days=31)), ahora)
+    # ya respondida: unos días para que el cliente la vuelva a ver, luego vence (fecha sin zona, como SQLite)
+    respondida = VersionDiseno(partida_id=1, numero=1, creado=ahora,
+                               respondida_en=(ahora - timedelta(days=8)).replace(tzinfo=None))
+    assert servicio.liga_vencida(respondida, ahora)
+    respondida.respondida_en = ahora - timedelta(days=2)
+    assert not servicio.liga_vencida(respondida, ahora)

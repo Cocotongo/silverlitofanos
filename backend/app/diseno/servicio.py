@@ -1,6 +1,7 @@
 """Reglas de versiones de diseño: congelar lo generado, aprobarlo y el candado de produccion."""
+import os
 import shutil
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -13,6 +14,22 @@ from ..nucleo.modelos import FASES_TALLER, Fase, Partida
 from .modelos import EstadoVersion, VersionDiseno
 
 PREVIA = "previa.png"
+
+# Cuánto sirve la liga pública: unos días después de que el cliente (o el taller) responde,
+# y más tiempo mientras nadie responde. Después da 410.
+DIAS_TRAS_RESPUESTA = int(os.environ.get("SILVER_LIGA_DIAS_RESPUESTA", "7"))
+DIAS_SIN_RESPUESTA = int(os.environ.get("SILVER_LIGA_DIAS_SIN_RESPUESTA", "30"))
+
+
+def _utc(d: datetime) -> datetime:
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)  # SQLite regresa fechas sin zona
+
+
+def liga_vencida(v: VersionDiseno, ahora: Optional[datetime] = None) -> bool:
+    ahora = ahora or datetime.now(timezone.utc)
+    if v.respondida_en:
+        return ahora > _utc(v.respondida_en) + timedelta(days=DIAS_TRAS_RESPUESTA)
+    return ahora > _utc(v.creado) + timedelta(days=DIAS_SIN_RESPUESTA)
 
 
 def carpeta_version(p: Partida, numero: int) -> Path:
