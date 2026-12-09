@@ -74,7 +74,7 @@ class Banner:
     logo_alto: float = 34          # alto del logo suelto
     logo_asoma: float = 13         # cuanto sobresale por arriba de la placa
     logo_medallon: bool = False    # logo relleno (circulo/escudo) con detalles claros encima en otro color
-    engrosar_claro: float = 0.15   # mm por lado que se engrosan los detalles claros del medallon
+    engrosar_claro: float = 0.3    # mm por lado que se engrosan los detalles claros del medallon
     # colores (para la vista previa y las instrucciones)
     color_placa: tuple = (244, 166, 200)
     color_relieve: tuple = (25, 25, 25)
@@ -289,7 +289,7 @@ def _redes_rejilla(b: Banner, x0, y0, x1, y1):
     d_ic = min(20, ancho_c - b.qr - 4.4 - 6 - 2, alto_f - 6)
     if alto_f < b.qr + 5 or d_ic < 10:
         raise ValueError(f"No caben {n} redes con QR de {b.qr:g} mm en este formato; "
-                         "quita una red o baja el tamaño del QR")
+                         "quita una red, baja el tamaño del QR o el del logo")
     pos = []
     for k in range(n):
         f, c = divmod(k, 2)
@@ -337,7 +337,7 @@ def _redes(b: Banner, x0, y0, x1, y1, modo):
             return _redes_rejilla(b, x0, y0, x1, y1)
         if paso < b.qr + 5 or d_ic < 10:
             raise ValueError(f"No caben {n} redes con QR de {b.qr:g} mm en este formato; "
-                             "quita una red o baja el tamaño del QR")
+                             "quita una red, baja el tamaño del QR o el del logo")
         ytop0 = (y0 + y1) / 2 + (filas * alto + (filas - 1) * sep) / 2
         cx = (x0 + x1) / 2
         pos = []

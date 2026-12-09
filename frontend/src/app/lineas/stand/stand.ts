@@ -22,6 +22,7 @@ export interface ConfigStand {
   logo_texto: string;
   logo_sobresale: boolean;
   logo_medallon: boolean;
+  logo_tamano: number;
   banco: string;
   tarjeta: string;
   titular: string;
@@ -42,6 +43,7 @@ const INICIAL: ConfigStand = {
   logo_texto: '',
   logo_sobresale: true,
   logo_medallon: false,
+  logo_tamano: 0,
   banco: 'BBVA',
   tarjeta: '4152 3140 0000 0000',
   titular: '',
@@ -121,6 +123,10 @@ const COLORES: { campo: 'color_placa' | 'color_relieve' | 'color_texto'; texto: 
         Logo tipo medallón (círculo relleno con detalles claros encima)
       </label>
     }
+    <div class="doble">
+      <div><label>Tamaño del logo (alto en mm, 0 = automático)</label>
+        <input type="number" min="0" max="80" step="2" [ngModel]="c.logo_tamano" (change)="numero('logo_tamano', $event)" /></div>
+    </div>
 
     <fieldset>
       <legend>Tarjeta bancaria</legend>
@@ -207,7 +213,7 @@ export class StandCampos {
     this.cambio.emit({ [campo]: this.valorDe(ev).trim() });
   }
 
-  numero(campo: 'qr', ev: Event) {
+  numero(campo: 'qr' | 'logo_tamano', ev: Event) {
     const v = Number(this.valorDe(ev));
     if (!Number.isNaN(v)) this.cambio.emit({ [campo]: v });
   }
