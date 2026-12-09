@@ -9,6 +9,10 @@
     <a routerLink="/taller" routerLinkActive="activo" class="enlace">Taller</a>
     <a routerLink="/letreros/perfiles" routerLinkActive="activo" class="enlace">Perfiles LED</a>
     <a routerLink="/ordenes/nueva" class="boton">+ Cotización</a>
+    @if (quien(); as q) {
+      <span class="quien" [title]="'Sesión de ' + q.usuario">{{ q.nombre }}</span>
+      <button type="button" class="secundario salir" (click)="salir()">Salir</button>
+    }
   </nav>
 </header>
 }
