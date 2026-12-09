@@ -5,12 +5,14 @@ Ejecutar:  uvicorn app.main:app --reload   (desde la carpeta backend)
 - app/ventas/: clientes, ordenes (cotizacion -> orden de venta -> entrega) y pagos.
 - app/diseno/: versiones de diseño que se mandan al cliente y su aprobacion (liga publica).
 - app/produccion/: taller (impresoras, estaciones, tareas, tablero y cola de impresion).
+- app/acceso/: cuentas (usuario + contraseña) y sesiones; `python -m app.acceso` las administra.
 - app/nucleo/: partidas (cada producto de una orden), sus archivos y la base de datos.
 - app/lineas/: un modulo por linea de producto (que datos pide, que genera, sus pasos).
 """
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .acceso import api as acceso
 from .diseno import api as diseno
 from .lineas import LINEAS
 from .produccion import api as taller
@@ -25,6 +27,8 @@ iniciar(engine)  # migraciones de Alembic (y paso de SQLite a PostgreSQL la prim
 app = FastAPI(title="SilVer")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:4200"], allow_methods=["*"],
                    allow_headers=["*"])
+app.middleware("http")(acceso.candado)  # sin sesión, la API responde 401 (si ya hay cuentas)
+app.include_router(acceso.router)
 app.include_router(ventas.router)
 app.include_router(partidas.router)
 app.include_router(diseno.router)

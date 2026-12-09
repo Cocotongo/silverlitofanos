@@ -5,6 +5,20 @@ Controla el negocio de punta a punta: cotización → orden de venta → producc
 - **frontend/**: Angular 21 (órdenes, cotizaciones, cobros, detalle de cada producto con vista previa, descarga de STL y WhatsApp).
 - **backend/**: Python + FastAPI + SQLModel. PostgreSQL en el servidor (docker-compose) y SQLite en tu PC si no defines `SILVER_DB_URL`. Archivos en `datos/`.
 
+## Acceso (`backend/app/acceso/`)
+- SilVer pide usuario y contraseña en cuanto existe la primera cuenta. Mientras no haya ninguna sigue abierto como antes, así que un despliegue no los deja fuera.
+- La sesión dura 30 días en cada dispositivo y se renueva sola con el uso (la tablet del taller no vuelve a pedir contraseña si se usa seguido). **Salir** está arriba a la derecha.
+- La liga de aprobación del cliente no pide sesión.
+- Las cuentas se manejan desde la terminal del servidor, en la carpeta del proyecto:
+  ```
+  docker compose exec backend python -m app.acceso crear ruben --nombre "Rubén"
+  docker compose exec backend python -m app.acceso clave ruben     # cambiar contraseña (cierra sus sesiones)
+  docker compose exec backend python -m app.acceso cerrar ruben    # cerrar sus sesiones (p. ej. tablet perdida)
+  docker compose exec backend python -m app.acceso quitar ruben    # desactivar la cuenta
+  docker compose exec backend python -m app.acceso lista
+  ```
+- Contraseñas con scrypt; la sesión va en una cookie HttpOnly y en la base solo se guarda su hash. Tras 5 intentos fallidos desde un mismo equipo, el login espera 5 minutos.
+
 ## Órdenes, partidas y cobros (`backend/app/ventas/`)
 - **Cliente**: se elige uno existente (búsqueda por nombre, negocio o teléfono) o se captura al crear la cotización.
 - **Orden**: empieza como **cotización** (folio `COT-0012`) y al aceptarla pasa a **orden de venta** (`OV-0012`, mismo número). Lleva fecha compromiso, vigencia y notas.
