@@ -103,3 +103,21 @@ def test_icono_nice_disponible():
     c = ConfigStand(redes=[{"tipo": "nice", "enlace": "https://nice.com.mx"}])
     assert c.redes[0].tipo.value == "nice"
     assert generador.icono("nice", 20).area > 100
+
+
+def test_cambiar_logo_de_un_stand_ya_creado():
+    r = nueva_partida(cliente, data={"cliente": "Yes&Chic", "linea": "stand", "producto": "stand-cuadrado",
+                                     "config": '{"nombre": "Yes&Chic"}'},
+                      files={"archivo": ("logo.jpg", logo_jpg(), "image/jpeg")})
+    pid = r.json()["id"]
+    assert cliente.post(f"/api/partidas/{pid}/generar").json()["generado"] is True
+    png = io.BytesIO()
+    Image.new("RGB", (300, 300), "black").save(png, "PNG")
+    c = cliente.put(f"/api/partidas/{pid}/archivos", files={"archivos": ("nuevo.png", png.getvalue(), "image/png")})
+    assert c.status_code == 200, c.text
+    p = c.json()
+    assert p["archivos"] == ["original.png"] and p["generado"] is False  # hay que volver a generar
+    assert cliente.get(f"/api/partidas/{pid}/archivo").headers["content-type"] == "image/png"
+    malo = cliente.put(f"/api/partidas/{pid}/archivos", files={"archivos": ("x.txt", b"hola", "text/plain")})
+    assert malo.status_code == 400
+    assert cliente.get(f"/api/partidas/{pid}").json()["archivos"] == ["original.png"]

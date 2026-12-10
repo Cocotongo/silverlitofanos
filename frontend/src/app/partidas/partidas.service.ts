@@ -113,7 +113,14 @@ export class PartidasService {
     return this.http.delete<void>(`${this.api}/partidas/${id}`);
   }
 
-  generar(id: number) {
+  /** Cambia el archivo del cliente (logo, fotos...) de una partida ya creada. */
+  cambiarArchivos(id: number, archivos: File[]) {
+    const datos = new FormData();
+    for (const a of archivos) datos.append('archivos', a);
+    return this.http.put<Partida>(`${this.api}/partidas/${id}/archivos`, datos);
+  }
+
+    generar(id: number) {
     return this.http.post<Partida>(`${this.api}/partidas/${id}/generar`, {});
   }
 
