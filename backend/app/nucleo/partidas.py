@@ -106,6 +106,33 @@ def listar(estado: Optional[str] = None, linea_id: Optional[str] = Query(None, a
     return [leer(s, p) for p in s.exec(q)]
 
 
+def revisar_subidos(l, subidos: list[UploadFile]) -> None:
+    """Que lleguen los archivos que pide la linea, ni de mas ni de menos, y del tipo correcto."""
+    esperados = l.archivo.cantidad if l.archivo else 0
+    if l.archivo and l.archivo.requerido and len(subidos) < esperados:
+        faltan = esperados - len(subidos)
+        raise HTTPException(400, f"Falta el archivo: {l.archivo.etiqueta}" if esperados == 1
+                            else f"Faltan {faltan} de {esperados} archivos: {l.archivo.etiqueta}")
+    if len(subidos) > max(esperados, 1):
+        raise HTTPException(400, f"{l.nombre} lleva {esperados} archivo(s), llegaron {len(subidos)}")
+    for a in subidos:
+        if not l.acepta_archivo(a.filename or "", a.content_type or ""):
+            raise HTTPException(400, f"Archivo no válido para {l.nombre}")
+
+
+def guardar_subidos(p: Partida, subidos: list[UploadFile]) -> None:
+    """Guarda los archivos del cliente como original.ext (o original_1, _2... si son varios)."""
+    destino = carpeta(p)
+    nombres = []
+    for i, a in enumerate(subidos, 1):
+        nombre = f"original{'' if len(subidos) == 1 else f'_{i}'}{Path(a.filename or '').suffix.lower()}"
+        with open(destino / nombre, "wb") as f:
+            shutil.copyfileobj(a.file, f)
+        nombres.append(nombre)
+    p.archivos = nombres
+    p.archivo = nombres[0] if nombres else ""
+
+
 @router.post("/ordenes/{orden_id}/partidas", response_model=PartidaLeer, status_code=201)
 async def crear(orden_id: int, linea_id: str = Form(..., alias="linea"), producto: str = Form(...),
                 config: str = Form("{}"), precio: Optional[float] = Form(None, ge=0), cantidad: int = Form(1, ge=1),
@@ -122,28 +149,14 @@ async def crear(orden_id: int, linea_id: str = Form(..., alias="linea"), product
     except ValueError:
         raise HTTPException(400, "config debe ser JSON")
     subidos = ([archivo] if archivo else []) + list(archivos or [])
-    esperados = l.archivo.cantidad if l.archivo else 0
-    if l.archivo and l.archivo.requerido and len(subidos) < esperados:
-        faltan = esperados - len(subidos)
-        raise HTTPException(400, f"Falta el archivo: {l.archivo.etiqueta}" if esperados == 1
-                            else f"Faltan {faltan} de {esperados} archivos: {l.archivo.etiqueta}")
-    if len(subidos) > max(esperados, 1):
-        raise HTTPException(400, f"{l.nombre} lleva {esperados} archivo(s), llegaron {len(subidos)}")
-    for a in subidos:
-        if not l.acepta_archivo(a.filename or "", a.content_type or ""):
-            raise HTTPException(400, f"Archivo no válido para {l.nombre}")
+    revisar_subidos(l, subidos)
     p = Partida(orden_id=orden.id, linea=l.id, producto=producto, cantidad=cantidad, notas=notas,
                 precio=prod["precio"] if precio is None else precio, estado=l.flujo[0].id,
                 config=validar(l.config_inicial, prod, extra))
     destino = carpeta(p)
     destino.mkdir(parents=True)
     try:
-        for i, a in enumerate(subidos, 1):
-            nombre = f"original{'' if len(subidos) == 1 else f'_{i}'}{Path(a.filename or '').suffix.lower()}"
-            with open(destino / nombre, "wb") as f:
-                shutil.copyfileobj(a.file, f)
-            p.archivos = [*p.archivos, nombre]
-        p.archivo = p.archivos[0] if p.archivos else ""
+        guardar_subidos(p, subidos)
         s.add(p)
         s.commit()
     except Exception:
@@ -189,6 +202,28 @@ def actualizar(partida_id: int, cambios: PartidaCambios, s: Session = Depends(se
         taller.asegurar_tareas(s, p)
     elif despues not in FASES_TALLER and antes in FASES_TALLER:
         taller.quitar_abiertas(s, p)
+    s.add(p)
+    s.commit()
+    s.refresh(p)
+    return leer(s, p)
+
+
+@router.put("/partidas/{partida_id}/archivos", response_model=PartidaLeer)
+async def cambiar_archivos(partida_id: int, archivos: list[UploadFile] = File(...), s: Session = Depends(sesion)):
+    """Cambia el archivo del cliente (logo, foto...) de una partida ya creada. Hay que volver a generar."""
+    p = obtener(s, partida_id)
+    servicio.rechazar(dominio.motivo_no_editar(servicio.obtener_orden(s, p.orden_id).estado))
+    l = linea(p.linea)
+    if not l.archivo:
+        raise HTTPException(400, f"{l.nombre} no lleva archivo del cliente")
+    revisar_subidos(l, archivos)
+    diseno.al_cambiar_diseno(s, p)  # antes de tocar archivos: en produccion no se permite
+    destino = carpeta(p)
+    destino.mkdir(parents=True, exist_ok=True)
+    for viejo in {*p.archivos, p.archivo} - {""}:
+        (destino / viejo).unlink(missing_ok=True)
+    guardar_subidos(p, archivos)
+    p.generado, p.resumen = False, {}
     s.add(p)
     s.commit()
     s.refresh(p)

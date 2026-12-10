@@ -101,6 +101,16 @@ import { Partida, PartidaCambios, PartidasService, mensajeError } from './partid
             <small class="nota">· cobros en la <a [routerLink]="['/ordenes', p.orden_id]">orden {{ p.folio }}</a></small></p>
           <div><label>Notas</label>
             <textarea rows="3" [ngModel]="p.notas" (change)="cambiarTexto('notas', $event)"></textarea></div>
+          @if (servicio.linea(p.linea)?.archivo; as a) {
+            <div>
+              <label>{{ a.etiqueta }}</label>
+              <label class="boton secundario cambiar">
+                {{ subiendo() ? 'Subiendo…' : p.archivos.length ? (a.cantidad > 1 ? 'Cambiar archivos' : 'Cambiar archivo') : 'Subir archivo' }}
+                <input type="file" [accept]="a.acepta" [multiple]="a.cantidad > 1" (change)="cambiarArchivos($event)" hidden />
+              </label>
+              @if (p.archivos.length) { <a class="nota" [href]="servicio.urlArchivo(p.id)" target="_blank">ver el actual</a> }
+            </div>
+          }
           <p class="nota">Agregado {{ p.creado | date: 'd MMM y, HH:mm' }}</p>
           <button class="peligro" (click)="borrar()">Quitar de la orden</button>
         </div>
@@ -119,6 +129,7 @@ import { Partida, PartidaCambios, PartidasService, mensajeError } from './partid
     .datos { display: grid; gap: 12px; }
     .doble { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .nota { color: var(--suave); font-size: .85rem; margin: 8px 0 0; }
+    .cambiar { display: inline-block; cursor: pointer; margin-right: 8px; }
     .producir { margin-top: 8px; width: 100%; min-height: 44px; }
     .candado { background: var(--borde); padding: 8px 10px; border-radius: 8px; font-size: .88rem; margin: 8px 0 0; }
     p { margin: 0; }
@@ -133,6 +144,7 @@ export class DetallePartida {
   pedido = signal<Partida | null>(null);
   ui = computed(() => lineaUI(this.pedido()?.linea ?? ''));
   generando = signal(false);
+  subiendo = signal(false);
   error = signal('');
   version = signal(0);
 
@@ -216,7 +228,28 @@ export class DetallePartida {
     this.cambiar({ [campo]: (ev.target as HTMLInputElement).value });
   }
 
-  generar() {
+  /** Cambia el logo/fotos del cliente; luego hay que volver a generar. */
+  cambiarArchivos(ev: Event) {
+    const entrada = ev.target as HTMLInputElement;
+    const archivos = Array.from(entrada.files ?? []);
+    entrada.value = '';
+    if (!archivos.length) return;
+    this.subiendo.set(true);
+    this.error.set('');
+    this.servicio.cambiarArchivos(this.id(), archivos).subscribe({
+      next: (p) => {
+        this.pedido.set(p);
+        this.version.update((v) => v + 1);
+        this.subiendo.set(false);
+      },
+      error: (e) => {
+        this.subiendo.set(false);
+        this.error.set(mensajeError(e, 'No se pudo cambiar el archivo.'));
+      },
+    });
+  }
+
+    generar() {
     this.generando.set(true);
     this.error.set('');
     this.servicio.generar(this.id()).subscribe({
