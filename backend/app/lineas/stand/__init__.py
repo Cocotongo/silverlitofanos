@@ -60,6 +60,7 @@ class ConfigStand(BaseModel):
     logo_texto: str = Field("", max_length=6)  # sin logo: estas letras (por defecto las iniciales)
     logo_sobresale: bool = True   # logo como pieza aparte que asoma por arriba de la placa
     logo_medallon: bool = False   # logo relleno (circulo/escudo) con los detalles claros encima
+    logo_tamano: float = Field(0, ge=0, le=80)  # alto del logo en mm (0 = automatico: 34, o 62 si es medallon)
     banco: str = Field("BBVA", max_length=20)
     tarjeta: str = Field("4152 3140 0000 0000", max_length=24)
     titular: str = Field("", max_length=40)
@@ -76,12 +77,17 @@ class ConfigStand(BaseModel):
     color_texto: Color = Color(nombre="rosa", hex="#fac8dc")
 
 
+def alto_logo(c: ConfigStand) -> float:
+    return c.logo_tamano or (62 if c.logo_medallon else 34)
+
+
 def banner(c: ConfigStand, logo: Optional[str]) -> g.Banner:
     b = g.Banner(nombre=c.nombre, subtitulo=c.subtitulo, logo_png=logo, logo_texto=c.logo_texto,
                  banco=c.banco, tarjeta=c.tarjeta, titular=c.titular or c.nombre,
                  redes=[g.Red(r.tipo.value, r.enlace) for r in c.redes], leyenda_base=c.leyenda_base if c.nfc else "",
                  nfc=c.nfc, formato=c.formato.value, logo_sobresale=c.logo_sobresale,
                  logo_medallon=c.logo_medallon, qr=c.qr,
+                 logo_alto=alto_logo(c), logo_asoma=max(13, round(alto_logo(c) * 0.27, 1)),
                  color_placa=c.color_placa.rgb(), color_relieve=c.color_relieve.rgb(),
                  color_texto=c.color_texto.rgb(), nombre_placa=c.color_placa.nombre,
                  nombre_relieve=c.color_relieve.nombre, nombre_texto=c.color_texto.nombre)
