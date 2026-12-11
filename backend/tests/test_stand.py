@@ -121,3 +121,12 @@ def test_cambiar_logo_de_un_stand_ya_creado():
     malo = cliente.put(f"/api/partidas/{pid}/archivos", files={"archivos": ("x.txt", b"hola", "text/plain")})
     assert malo.status_code == 400
     assert cliente.get(f"/api/partidas/{pid}").json()["archivos"] == ["original.png"]
+
+
+def test_tarjeta_con_segunda_cuenta():
+    from app.lineas.stand import ConfigStand, banner, generador
+
+    una = generador.tarjeta_2d(banner(ConfigStand(), None))[1]
+    dos = generador.tarjeta_2d(banner(ConfigStand(tarjeta2="012 180 00123456789 0"), None))[1]
+    assert dos.area > una.area
+    assert dos.bounds[1] > 1 and dos.bounds[3] < 46 - 1 and dos.bounds[2] < 72 - 1  # todo dentro de la tarjeta

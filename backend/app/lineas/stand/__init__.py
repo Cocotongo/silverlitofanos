@@ -63,6 +63,9 @@ class ConfigStand(BaseModel):
     logo_tamano: float = Field(0, ge=0, le=80)  # alto del logo en mm (0 = automatico: 34, o 62 si es medallon)
     banco: str = Field("BBVA", max_length=20)
     tarjeta: str = Field("4152 3140 0000 0000", max_length=24)
+    tarjeta_etiqueta: str = Field("Tarjeta", max_length=16)
+    tarjeta2: str = Field("", max_length=24)            # segunda cuenta opcional (p. ej. CLABE)
+    tarjeta2_etiqueta: str = Field("CLABE", max_length=16)
     titular: str = Field("", max_length=40)
     redes: list[Red] = Field(default_factory=lambda: [
         Red(tipo=TipoRed.facebook, enlace="https://facebook.com/"),
@@ -83,7 +86,8 @@ def alto_logo(c: ConfigStand) -> float:
 
 def banner(c: ConfigStand, logo: Optional[str]) -> g.Banner:
     b = g.Banner(nombre=c.nombre, subtitulo=c.subtitulo, logo_png=logo, logo_texto=c.logo_texto,
-                 banco=c.banco, tarjeta=c.tarjeta, titular=c.titular or c.nombre,
+                 banco=c.banco, tarjeta=c.tarjeta,
+                 tarjeta_etiqueta=c.tarjeta_etiqueta, tarjeta2=c.tarjeta2, tarjeta2_etiqueta=c.tarjeta2_etiqueta, titular=c.titular or c.nombre,
                  redes=[g.Red(r.tipo.value, r.enlace) for r in c.redes], leyenda_base=c.leyenda_base if c.nfc else "",
                  nfc=c.nfc, formato=c.formato.value, logo_sobresale=c.logo_sobresale,
                  logo_medallon=c.logo_medallon, qr=c.qr,

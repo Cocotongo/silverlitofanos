@@ -25,6 +25,9 @@ export interface ConfigStand {
   logo_tamano: number;
   banco: string;
   tarjeta: string;
+  tarjeta_etiqueta: string;
+  tarjeta2: string;
+  tarjeta2_etiqueta: string;
   titular: string;
   redes: Red[];
   qr: number;
@@ -46,6 +49,9 @@ const INICIAL: ConfigStand = {
   logo_tamano: 0,
   banco: 'BBVA',
   tarjeta: '4152 3140 0000 0000',
+  tarjeta_etiqueta: 'Tarjeta',
+  tarjeta2: '',
+  tarjeta2_etiqueta: 'CLABE',
   titular: '',
   redes: [
     { tipo: 'facebook', enlace: 'https://facebook.com/' },
@@ -135,6 +141,17 @@ const COLORES: { campo: 'color_placa' | 'color_relieve' | 'color_texto'; texto: 
         <div><label>Número</label><input maxlength="24" [ngModel]="c.tarjeta" (change)="texto('tarjeta', $event)" /></div>
         <div><label>Titular</label>
           <input maxlength="40" [placeholder]="c.nombre" [ngModel]="c.titular" (change)="texto('titular', $event)" /></div>
+      </div>
+      <div class="doble">
+        <div><label>Etiqueta del número</label>
+          <input maxlength="16" [ngModel]="c.tarjeta_etiqueta" (change)="texto('tarjeta_etiqueta', $event)" /></div>
+        <div></div>
+      </div>
+      <div class="doble">
+        <div><label>Segunda cuenta (opcional)</label>
+          <input maxlength="24" placeholder="p. ej. la CLABE" [ngModel]="c.tarjeta2" (change)="texto('tarjeta2', $event)" /></div>
+        <div><label>Etiqueta</label>
+          <input maxlength="16" [ngModel]="c.tarjeta2_etiqueta" (change)="texto('tarjeta2_etiqueta', $event)" /></div>
       </div>
     </fieldset>
 
