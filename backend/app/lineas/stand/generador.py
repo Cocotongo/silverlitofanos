@@ -43,6 +43,9 @@ class Banner:
     logo_texto: str = ""        # si no hay logo: estas letras en su lugar (por defecto las iniciales)
     banco: str = "BBVA"
     tarjeta: str = "4152 3140 0000 0000"
+    tarjeta_etiqueta: str = "Tarjeta"
+    tarjeta2: str = ""            # segunda cuenta opcional (p. ej. la CLABE)
+    tarjeta2_etiqueta: str = "CLABE"
     titular: str = "Nombre Apellido"
     redes: list = field(default_factory=lambda: [
         Red("facebook", "https://facebook.com/minegocio"),
@@ -407,11 +410,20 @@ def tarjeta_2d(b: Banner):
     t = [colocar(texto(b.banco, F_SANS_REG, 4.5), w - 4 - texto(b.banco, F_SANS_REG, 4.5).bounds[2] / 2, h - 8),
          ]
     izq = lambda g, y: affinity.translate(g, 5 - g.bounds[0], y - g.bounds[1])  # noqa: E731
-    t.append(izq(texto("Tarjeta", F_SANS_REG, 3.6), h - 21))
-    num = texto(b.tarjeta, F_SANS_REG, 3.8)
-    num = affinity.scale(num, min(1, (w - 10) / (num.bounds[2] - num.bounds[0])), 1, origin=(0, 0))
-    t.append(izq(num, h - 28))
-    t.append(izq(colocar(texto(b.titular, F_SANS_REG, 3.6), 0, 0, w - 10), h - 38))
+
+    def numero(s, alto):
+        n = texto(s, F_SANS_REG, alto)
+        return affinity.scale(n, min(1, (w - 10) / (n.bounds[2] - n.bounds[0])), 1, origin=(0, 0))
+    if b.tarjeta2.strip():  # dos cuentas: renglones mas apretados
+        t.append(izq(texto(b.tarjeta_etiqueta or "Tarjeta", F_SANS_REG, 2.8), h - 17))
+        t.append(izq(numero(b.tarjeta, 3.6), h - 22.5))
+        t.append(izq(texto(b.tarjeta2_etiqueta or "CLABE", F_SANS_REG, 2.8), h - 28))
+        t.append(izq(numero(b.tarjeta2, 3.6), h - 33.5))
+        t.append(izq(colocar(texto(b.titular, F_SANS_REG, 3.2), 0, 0, w - 10), h - 41.5))
+    else:
+        t.append(izq(texto(b.tarjeta_etiqueta or "Tarjeta", F_SANS_REG, 3.6), h - 21))
+        t.append(izq(numero(b.tarjeta, 3.8), h - 28))
+        t.append(izq(colocar(texto(b.titular, F_SANS_REG, 3.6), 0, 0, w - 10), h - 38))
     return cuerpo, unary_union(t)
 
 
