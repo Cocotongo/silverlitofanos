@@ -118,13 +118,16 @@ class ConfigLetrero(BaseModel):
     perfil_id: Optional[int] = None  # None = el primer perfil
     estilo: str = "relleno"  # relleno | neon | perforado | retro | doble
     logo: Optional[str] = None  # id de un logo SVG subido: si va, se usa en lugar del texto
+    engrosar: float = PField(0, ge=0, le=6)  # mm por lado que se ensancha el logo (para que quepa la tira)
 
     def forma(self) -> str:
-        return f"logo:{self.logo}" if self.logo else self.fuente
+        return _forma(self.fuente, self.logo, self.engrosar)
 
 
-def _forma(fuente: str, logo_id: Optional[str]) -> str:
-    return f"logo:{logo_id}" if logo_id else fuente
+def _forma(fuente: str, logo_id: Optional[str], engrosar: float = 0) -> str:
+    if not logo_id:
+        return fuente
+    return f"logo:{logo_id}@{engrosar:g}" if engrosar else f"logo:{logo_id}"
 
 
 def perfil_de(s: Session, perfil_id: Optional[int]) -> PerfilLed:
@@ -200,11 +203,12 @@ def borrar_perfil(perfil_id: int, s: Session = Depends(sesion)):
 @router.get("/ensayo")
 async def ensayo(texto: str = Query(..., min_length=1, max_length=80), fuente: str = "Pacifico-Regular",
                  altura: float = Query(120, gt=10, le=400), perfil_id: Optional[int] = None,
-                 estilo: str = "relleno", logo: Optional[str] = None, s: Session = Depends(sesion)):
+                 estilo: str = "relleno", logo: Optional[str] = None,
+                 engrosar: float = Query(0, ge=0, le=6), s: Session = Depends(sesion)):
     """Vista previa rapida (solo 2D): sirve para probar texto, fuente y tamano antes de crear el pedido."""
     medidas = perfil_de(s, perfil_id).medidas()
     try:
-        png = await run_in_threadpool(generador.ensayo_png, texto, _forma(fuente, logo), altura, medidas, estilo)
+        png = await run_in_threadpool(generador.ensayo_png, texto, _forma(fuente, logo, engrosar), altura, medidas, estilo)
     except ValueError as e:
         raise HTTPException(422, str(e))
     return Response(png, media_type="image/png")
@@ -213,11 +217,12 @@ async def ensayo(texto: str = Query(..., min_length=1, max_length=80), fuente: s
 @router.get("/revision")
 async def revision(texto: str = Query(..., min_length=1, max_length=80), fuente: str = "Pacifico-Regular",
                    altura: float = Query(120, gt=10, le=400), perfil_id: Optional[int] = None,
-                   estilo: str = "relleno", logo: Optional[str] = None, s: Session = Depends(sesion)):
+                   estilo: str = "relleno", logo: Optional[str] = None,
+                 engrosar: float = Query(0, ge=0, le=6), s: Session = Depends(sesion)):
     """Medidas, piezas y avisos del diseno, para mostrarlos junto a la vista previa antes de generar."""
     medidas = perfil_de(s, perfil_id).medidas()
     try:
-        return await run_in_threadpool(generador.revisar, texto, _forma(fuente, logo), altura, medidas, estilo)
+        return await run_in_threadpool(generador.revisar, texto, _forma(fuente, logo, engrosar), altura, medidas, estilo)
     except ValueError as e:
         raise HTTPException(422, str(e))
 

@@ -9,6 +9,8 @@ export interface ConfigLetrero {
   estilo?: 'relleno' | 'neon' | 'perforado' | 'retro' | 'doble';
   /** Id de un logo SVG subido: si va, el letrero es el logo y no el texto. */
   logo?: string | null;
+  /** mm por lado que se ensancha el logo para que quepa la tira en trazos delgados. */
+  engrosar?: number;
 }
 
 /** Medidas, piezas y avisos del diseño antes de generar. */
@@ -233,6 +235,7 @@ export class LetreroService {
       .set('estilo', c.estilo ?? 'relleno');
     if (c.perfil_id) q = q.set('perfil_id', c.perfil_id);
     if (c.logo) q = q.set('logo', c.logo);
+    if (c.logo && c.engrosar) q = q.set('engrosar', c.engrosar);
     return q;
   }
 }
