@@ -52,6 +52,10 @@ export const LETRERO_UI: LineaUI = {
           <input type="number" min="10" max="400" [ngModel]="valor().altura"
             (change)="poner('altura', +$any($event.target).value)" /></div>
       </div>
+      <div><label>Engrosar el logo (mm por lado)</label>
+        <input type="number" min="0" max="6" step="0.5" [ngModel]="valor().engrosar ?? 0"
+          (change)="poner('engrosar', +$any($event.target).value)" />
+        <small>Si salen zonas rojas en relleno: ensancha el aro y las uniones para que quepa la tira (los huecos se achican).</small></div>
     } @else {
       <div><label>Texto del letrero</label>
         <input [ngModel]="valor().texto" (change)="poner('texto', $any($event.target).value)" maxlength="80" /></div>

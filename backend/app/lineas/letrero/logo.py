@@ -101,13 +101,18 @@ def poligonos(svg) -> Polygon:
     return union
 
 
-def formas(ident: str, altura: float) -> list[list[Polygon]]:
-    """El logo como una sola «palabra», escalado a `altura` mm de alto y con la Y hacia arriba."""
+def formas(ident: str, altura: float, engrosar: float = 0) -> list[list[Polygon]]:
+    """El logo como una sola «palabra», escalado a `altura` mm de alto y con la Y hacia arriba.
+
+    `engrosar` (mm por lado) ensancha las figuras: sirve para que la tira quepa en trazos delgados
+    (el aro y las uniones de un logo) sin cambiar el estilo relleno; los huecos se achican lo mismo."""
     union = poligonos(_svg(ruta(ident).read_bytes()))
     x0, y0, _, y1 = union.bounds
     esc = altura / max(y1 - y0, 1e-6)
     forma = affinity.scale(affinity.translate(union, -x0, -y1), esc, -esc, origin=(0, 0))
     forma = forma.simplify(0.05).buffer(0)
+    if engrosar > 0:
+        forma = forma.buffer(engrosar, join_style=1)
     # se quitan las motas que no se pueden imprimir
     trozos = [q for q in getattr(forma, "geoms", [forma]) if q.area >= 2.0]
     if not trozos:

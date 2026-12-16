@@ -277,3 +277,16 @@ def test_colgador_de_bola():
     z = zipfile.ZipFile(io.BytesIO(cliente.get(f"/api/lineas/letrero/perfiles/{pid}/colgador-bola",
                                                params={"cantidad": 3}).content))
     assert {"bola.stl", "soquete.stl", "cama_3_bolas.stl", "cama_3_soquetes.stl", "LEEME.txt"} <= set(z.namelist())
+
+
+def test_logo_engrosado_quita_zonas_rojas():
+    from app.lineas.letrero import generador, logo
+    from app.lineas.letrero.generador import Perfil
+
+    # aro delgado (6 mm a 150 mm de alto) con un hueco grande: en relleno la tira no cabe en el aro
+    svg = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 150">'
+           b'<path fill-rule="evenodd" d="M75 0 A75 75 0 1 0 75.01 0 Z M75 6 A69 69 0 1 0 75.01 6 Z"/></svg>')
+    ident = logo.guardar(svg)
+    delgado = generador.revisar("aro", f"logo:{ident}", 150, Perfil(), "relleno")
+    grueso = generador.revisar("aro", f"logo:{ident}@3", 150, Perfil(), "relleno")
+    assert delgado["advertencias"] and not grueso["advertencias"]
