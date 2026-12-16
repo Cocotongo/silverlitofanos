@@ -7,3 +7,5 @@ main { max-width: 1000px; margin: 0 auto; padding: 20px 16px; }
 .enlace { color: var(--suave); text-decoration: none; font-size: .9rem; }
 .enlace:hover { color: var(--acento); }
 .version { color: var(--suave); font-size: .75rem; white-space: nowrap; }
+.quien { color: var(--texto); font-size: .9rem; font-weight: 600; white-space: nowrap; }
+.salir { padding: 6px 10px; font-size: .85rem; }

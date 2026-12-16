@@ -7,6 +7,7 @@ import app.nucleo.modelos  # noqa: F401
 import app.ventas.modelos  # noqa: F401
 import app.diseno.modelos  # noqa: F401
 import app.produccion.modelos  # noqa: F401
+import app.acceso.modelos  # noqa: F401
 from app.nucleo.db import engine
 
 target_metadata = SQLModel.metadata
