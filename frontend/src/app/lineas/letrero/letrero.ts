@@ -7,7 +7,7 @@ import { Partida } from '../../partidas/partidas.service';
 import { LineaUI } from '../lineas';
 import { ESTILOS_UI, EstilosGaleria } from './estilos-galeria';
 import { Letrero3D } from './vista-3d';
-import { ConfigLetrero, LetreroService, RevisionLetrero } from './letrero.service';
+import { BASES_UI, ConfigLetrero, LetreroService, RevisionLetrero } from './letrero.service';
 
 type PartidaLetrero = Partida<ConfigLetrero>;
 
@@ -16,7 +16,8 @@ export const LETRERO_UI: LineaUI = {
     `«${p.config['texto']}» · ${p.config['logo'] ? 'logo SVG' : String(p.config['fuente']).replace(/-(Regular|Bold)$/, '')}` +
     (p.config['estilo'] && p.config['estilo'] !== 'relleno'
       ? ' · ' + (ESTILOS_UI.find((e) => e.id === p.config['estilo'])?.titulo ?? '').toLowerCase()
-      : ''),
+      : '') +
+    (p.config['base'] === 'pila' ? ' · peana con pila' : p.config['base'] === 'peana' ? ' · peana' : ''),
   resumen: (p) =>
     `${p.resumen['medidas']} · ${p.resumen['piezas']} piezas · ≈ ${p.resumen['gramos']} g · perfil ${p.resumen['perfil_nombre']}`,
   generar: 'Generar piezas',
@@ -76,6 +77,15 @@ export const LETRERO_UI: LineaUI = {
       <app-estilos-galeria [valor]="valor().estilo ?? 'relleno'" (elegir)="poner('estilo', $event)" />
     </div>
     <div>
+      <label>Base</label>
+      <select [ngModel]="valor().base ?? 'ninguna'" (ngModelChange)="poner('base', $event)">
+        @for (b of bases; track b.id) { <option [value]="b.id">{{ b.texto }}</option> }
+      </select>
+      @if (valor().base === 'pila') {
+        <small class="pista">Usa tira LED de 5 V. Adentro van 2 pilas 18650, módulo de carga USB-C e interruptor.</small>
+      }
+    </div>
+    <div>
       <label>Perfil de tira / proveedor</label>
       <select [ngModel]="valor().perfil_id ?? perfiles()[0]?.id" (ngModelChange)="poner('perfil_id', +$event)">
         @for (p of perfiles(); track p.id) {
@@ -87,6 +97,7 @@ export const LETRERO_UI: LineaUI = {
   styles: `
     :host { display: grid; gap: 12px; }
     .doble { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .pista { display: block; color: var(--suave); font-size: .75rem; margin-top: 4px; }
     .origen { display: flex; gap: 6px; }
     .origen button { padding: 5px 14px; font-size: .85rem; }
     .logo { display: flex; gap: 10px; align-items: center; }
@@ -99,6 +110,7 @@ export const LETRERO_UI: LineaUI = {
 })
 export class LetreroCampos {
   private servicio = inject(LetreroService);
+  bases = BASES_UI;
   valor = input.required<ConfigLetrero>();
   cambio = output<Partial<ConfigLetrero>>();
 
@@ -153,6 +165,8 @@ export class LetreroCampos {
             <span><b>≈ {{ r.gramos }} g</b>{{ r.filamento_m }} m de filamento</span>
             <span><b>{{ r.tira_m }} m</b>de tira LED</span>
             <span><b>{{ r.impresiones }}</b>{{ r.impresiones === 1 ? 'impresión' : 'impresiones' }} de cama</span>
+            @if (r.base_medidas) { <span><b>{{ r.base_medidas }}</b>peana · {{ r.base_gramos }} g</span> }
+            @if (r.autonomia_h != null) { <span><b>≈ {{ r.autonomia_h }} h</b>con la pila llena</span> }
           }
         </div>
         <p class="nota">Piezas: {{ r.medidas_piezas.join(' · ') }} mm</p>
@@ -277,6 +291,8 @@ const LEYENDA = 'Azul = cortes y colas de milano · rojo = trazos donde no cabe 
         <span><b>≈ {{ p.resumen['gramos'] }} g</b>{{ p.resumen['filamento_m'] ?? '–' }} m de filamento</span>
         <span><b>{{ p.resumen['tira_m'] ?? '–' }} m</b>de tira LED</span>
         <span><b>{{ p.resumen['impresiones'] ?? '–' }}</b>impresiones de carcasa</span>
+        @if (p.resumen['base_medidas']) { <span><b>{{ p.resumen['base_medidas'] }}</b>peana · {{ p.resumen['base_gramos'] }} g</span> }
+        @if (p.resumen['autonomia_h'] != null) { <span><b>≈ {{ p.resumen['autonomia_h'] }} h</b>con la pila llena</span> }
       </div>
       <p class="nota">Piezas: {{ p.resumen['medidas_piezas']?.join(' · ') }} mm</p>
       @for (a of p.resumen['advertencias'] ?? []; track a) { <p class="aviso">⚠ {{ a }}</p> }

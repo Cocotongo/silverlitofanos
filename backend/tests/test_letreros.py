@@ -290,3 +290,42 @@ def test_logo_engrosado_quita_zonas_rojas():
     delgado = generador.revisar("aro", f"logo:{ident}", 150, Perfil(), "relleno")
     grueso = generador.revisar("aro", f"logo:{ident}@3", 150, Perfil(), "relleno")
     assert delgado["advertencias"] and not grueso["advertencias"]
+
+
+@pytest.mark.parametrize("tipo", ["peana", "pila"])
+def test_peana(tipo):
+    from app.lineas.letrero import peana
+    p = generador.Perfil()
+    d = generador.disenar("Hola Ana", "Pacifico-Regular", 90, p)
+    pb = peana.construir(d, p, tipo)
+    md = pb["medidas"]
+    for m in pb["tramos"] + pb["tapas"] + [pb["armada"]]:
+        assert m.status().name == "NoError" and m.volume() > 0
+    # cada tramo cabe en la cama, se imprime desde z=0 y la tapa une los tramos (cortes distintos)
+    for t in pb["tramos"] + pb["tapas"]:
+        b = t.bounding_box()
+        assert b[3] - b[0] <= p.pieza_max + 0.01 and b[2] == pytest.approx(0, abs=1e-6)
+    assert len(pb["tapas"]) == len(pb["tramos"]) + (1 if len(pb["tramos"]) > 1 else 0)
+    # armada: el letrero entra `peana_ranura` mm y la peana queda abajo, sin chocar con las piezas
+    b = pb["armada"].bounding_box()
+    assert b[4] == pytest.approx(md["y_letrero"] + p.peana_ranura, abs=1e-6)
+    assert b[2] == pytest.approx(-p.peana_margen, abs=1e-6)
+    for pz in generador.construir(d, p):
+        for _, m in pz["montaje"]:
+            assert (m ^ pb["armada"]).volume() < 1e-3
+    r = nueva_partida(cliente, data={"cliente": "Base", "linea": "letrero", "producto": "letrero-chico",
+                                           "config": '{"texto": "Hi", "base": "%s"}' % tipo}).json()
+    g = cliente.post(f"/api/partidas/{r['id']}/generar").json()["resumen"]
+    assert g["base"] == tipo and g["base_gramos"] > 0 and ("autonomia_h" in g) == (tipo == "pila")
+    assert {"base", "tapa_base"} <= {c["parte"] for c in g["camas"]}
+    assert "base.stl" in cliente.get(f"/api/lineas/letrero/partidas/{r['id']}/piezas").json()
+    rev = cliente.get("/api/lineas/letrero/revision", params={"texto": "Hi", "base": tipo}).json()
+    assert rev["base_medidas"] and rev["gramos"] > rev["base_gramos"]
+    assert cliente.get("/api/lineas/letrero/ensayo", params={"texto": "Hi", "base": tipo}).content[:4] == b"\x89PNG"
+
+
+def test_peana_invalida():
+    assert cliente.get("/api/lineas/letrero/revision", params={"texto": "Hi", "base": "mesa"}).status_code == 422
+    assert nueva_partida(cliente, data={"cliente": "X", "linea": "letrero", "producto": "letrero-chico",
+                                        "config": '{"base": "mesa"}'}).status_code == 422
+    assert {b["id"] for b in cliente.get("/api/lineas/letrero/bases").json()} == {"ninguna", "peana", "pila"}
