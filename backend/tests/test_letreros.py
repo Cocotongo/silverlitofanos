@@ -113,7 +113,7 @@ def test_migra_perfiles_viejos():
     subir(engine, "0001")
     with engine.connect() as con:
         assert "cola_largo" in {c["name"] for c in inspect(con).get_columns("perfil_led")}
-        assert con.execute(text("SELECT cola_holgura FROM perfil_led")).scalar() == 0.2
+        assert con.execute(text("SELECT cola_holgura FROM perfil_led")).scalar() == 0.15
 
 
 def test_prueba_de_union():
