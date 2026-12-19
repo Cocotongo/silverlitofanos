@@ -51,7 +51,7 @@ class Perfil:
     cola_largo: float = 5.0        # cuanto entra en la otra pieza (0 = sin cola de milano)
     cola_cuello: float = 4.0       # ancho en la linea del corte
     cola_cabeza: float = 6.0       # ancho al fondo
-    cola_holgura: float = 0.2      # juego por lado entre macho y hembra
+    cola_holgura: float = 0.15     # juego por lado entre macho y hembra (prueba en PLA: 0.15 quedo justa)
     cola_alto: float = 25.0        # desde la parte de atras; no llega al frente para que no se vea
     # estilo perforado: letra caja hueca con agujeritos en el frente y los costados
     perf_agujero: float = 2.5      # lado de cada agujero cuadrado
@@ -73,6 +73,15 @@ class Perfil:
     bola_pared: float = 2.0        # pared del soquete
     bola_cuello: float = 6.0       # diametro del cuello de la bola
     bola_base: float = 30.0        # diametro de las bases
+    # peana (base para pararlo en un mueble), con o sin pila recargable
+    peana_margen: float = 10.0     # lo que sobresale la peana alrededor del letrero
+    peana_ranura: float = 8.0      # cuanto entra el letrero en la peana
+    peana_pared: float = 2.4       # paredes de la peana
+    peana_hueco: float = 24.0      # alto libre adentro (porta pilas 2x18650 mide ~21 mm)
+    peana_holgura: float = 0.3     # juego de la ranura y de la tapa
+    peana_interruptor: float = 12.0  # diametro del agujero del interruptor
+    pila_wh: float = 22.0          # energia de las pilas (2 x 18650 de 3000 mAh = 22 Wh)
+    tira_w_m: float = 5.0          # consumo de la tira de 5 V por metro (W)
 
     @property
     def ancho_minimo(self) -> float:
@@ -472,11 +481,20 @@ def construir(d: dict, p: Perfil):
     return salida
 
 
-def vista_previa(d: dict, ruta, escala=2.0):
-    """Vista de frente: canal encendido, contorno, cortes y colas de milano."""
+def caja_medidas(p: Perfil) -> tuple[float, float]:
+    from . import caja_pila
+    return caja_pila._exterior(p)[:2]
+
+
+def vista_previa(d: dict, ruta, escala=2.0, peana=None, caja=None):
+    """Vista de frente: canal encendido, contorno, cortes y colas de milano (y la peana, si va)."""
     todo = unary_union([w["contorno"] for w in d["palabras"]])
     if d.get("estilo") in ("retro", "doble"):
         todo = todo.buffer(14)  # cabe el halo
+    if peana:
+        abajo = peana["y_letrero"] + peana["ranura"] - peana["alto"]
+        frente_peana = box(peana["x0"], abajo, peana["x1"], peana["y_letrero"] + peana["ranura"])
+        todo = unary_union([todo, frente_peana])
     x0, y0, x1, y1 = todo.bounds
     m = 20
     W, H = int((x1 - x0) * escala + 2 * m), int((y1 - y0) * escala + 2 * m)
@@ -491,6 +509,8 @@ def vista_previa(d: dict, ruta, escala=2.0):
                 dib.polygon(tx(r.coords), fill=(22, 22, 26))
 
     estilo = d.get("estilo")
+    if peana:
+        pinta(frente_peana, (88, 84, 78))
     if estilo in CAJA:
         for w in d["palabras"]:
             if estilo != "perforado":  # halo en la pared
@@ -512,7 +532,15 @@ def vista_previa(d: dict, ruta, escala=2.0):
         dib.line(tx([(x, y0 - 3), (x, y1 + 3)]), fill=(90, 160, 255), width=2)
         if t.get("machos") is not None:
             pinta(t["machos"], (90, 160, 255))
+    if caja:  # la caja de pila va atras: se marca su contorno
+        cx, cy, cl, cw = caja
+        dib.rectangle(_rect(tx([(cx, cy), (cx + cl, cy + cw)])), outline=(120, 200, 255), width=2)
     img.save(ruta, "PNG")
+
+
+def _rect(pts):
+    (ax, ay), (bx, by) = pts
+    return [min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)]
 
 
 def _medidas(d, p: Perfil) -> dict:
@@ -547,15 +575,54 @@ def cotizacion(d, p: Perfil, piezas) -> dict:
             "tira_m": round(_metros_tira(d, p), 2), "impresiones": camas.cuantas(piezas, p.pieza_max + 10)}
 
 
-def revisar(texto: str, fuente: str, altura: float, perfil: Perfil, estilo: str = "relleno") -> dict:
+def _con_base(d, p: Perfil, piezas, base: str) -> tuple[dict, dict | None]:
+    """Datos de la peana (si va): medidas, peso, autonomia de la pila y avisos."""
+    if base == "ninguna":
+        return {}, None
+    from . import peana
+    if base == "caja":
+        from . import caja_pila
+        cb = caja_pila.construir(d, p)
+        partes = [cb["caja"], cb["tapa"], *cb["patas"]]
+        datos = {"base": base, "base_medidas": cb["medidas"], "base_gramos": round(sum(_gramos(m) for m in partes)),
+                 "base_piezas": len(partes), "autonomia_h": peana.autonomia(_metros_tira(d, p), p, pilas=1)}
+        d["advertencias"] = d["advertencias"] + cb["avisos"]
+        return datos, {"caja": cb, "medidas": None, "armada": cb["armada"],
+                       "camas": [("caja_pila", [cb["caja"]]), ("tapa_caja", [cb["tapa"]]), ("patas", cb["patas"])]}
+    pb = peana.construir(d, p, base)
+    pb["camas"] = [("base", pb["tramos"]), ("tapa_base", pb["tapas"])]
+    md = pb["medidas"]
+    datos = {"base": base, "base_medidas": f"{md['ancho']:.0f} x {md['fondo']:.0f} x {md['alto']:.0f} mm",
+             "base_gramos": round(sum(_gramos(m) for m in pb["tramos"] + pb["tapas"])),
+             "base_piezas": len(pb["tramos"]) + len(pb["tapas"])}
+    if base == "pila":
+        datos["autonomia_h"] = peana.autonomia(_metros_tira(d, p), p)
+    d["advertencias"] = d["advertencias"] + pb["avisos"]
+    return datos, pb
+
+
+def _total(r: dict, datos_base: dict) -> dict:
+    if datos_base:
+        r = {**r, **datos_base, "gramos": r["gramos"] + datos_base["base_gramos"]}
+        r["filamento_m"] = round(r["gramos"] / GRAMOS_POR_METRO, 1)
+    return r
+
+
+def revisar(texto: str, fuente: str, altura: float, perfil: Perfil, estilo: str = "relleno",
+            base: str = "ninguna") -> dict:
     """Medidas, piezas, avisos y datos para cotizar, para mostrarlos antes de generar."""
     d = disenar(texto, fuente, altura, perfil, estilo)
-    return {**_medidas(d, perfil), **cotizacion(d, perfil, construir(d, perfil))}
+    piezas = construir(d, perfil)
+    datos_base, _ = _con_base(d, perfil, piezas, base)
+    return _total({**_medidas(d, perfil), **cotizacion(d, perfil, piezas)}, datos_base)
 
 
-def generar(texto: str, fuente: str, altura: float, perfil: Perfil, carpeta: Path, estilo: str = "relleno") -> dict:
+def generar(texto: str, fuente: str, altura: float, perfil: Perfil, carpeta: Path, estilo: str = "relleno",
+            base: str = "ninguna") -> dict:
     d = disenar(texto, fuente, altura, perfil, estilo)
     piezas = construir(d, perfil)
+    datos_base, pb = _con_base(d, perfil, piezas, base)
+    d["base"] = base
     zip_ruta = carpeta / "letrero.zip"
     with zipfile.ZipFile(zip_ruta, "w", zipfile.ZIP_DEFLATED) as z:
         from . import camas
@@ -570,15 +637,34 @@ def generar(texto: str, fuente: str, altura: float, perfil: Perfil, carpeta: Pat
         # las mismas piezas ya acomodadas en la cama: un STL por impresion
         cama = perfil.pieza_max + 10
         lista = camas.camas_de(piezas, cama, camas_n)
+        if pb:
+            if base == "caja":
+                z.writestr("base/caja_pila.stl", stl_bytes(pb["caja"]["caja"]))
+                z.writestr("base/tapa_caja.stl", stl_bytes(pb["caja"]["tapa"]))
+                if pb["caja"]["patas"]:
+                    z.writestr("base/pata.stl", stl_bytes(pb["caja"]["patas"][0]))
+            else:
+                for k, m in enumerate(pb["tramos"], 1):
+                    z.writestr(f"base/base{k:02d}_boca_abajo.stl", stl_bytes(m))
+                for k, m in enumerate(pb["tapas"], 1):
+                    z.writestr(f"base/tapa{k:02d}.stl", stl_bytes(m))
+            z.writestr("montaje/base.stl", stl_bytes(pb["armada"]))
+            z.writestr("base/LEEME.txt", LEEME_BASE[base])
+            for nombre, mallas in pb["camas"]:
+                if not mallas:
+                    continue
+                lista += camas.camas_de([{"n": k, "carcasa": m} for k, m in enumerate(mallas, 1)], cama, (nombre,))
         for k, c in enumerate(lista, 1):
             z.writestr(f"camas/cama{k:02d}_{c['nombre']}.stl", stl_bytes(c["malla"]))
         z.writestr("camas/LEEME.txt", "\n".join(
             f"cama{k:02d}_{c['nombre']}.stl: piezas {', '.join(map(str, c['piezas']))}" for k, c in enumerate(lista, 1))
             + f"\nCada archivo ya trae sus piezas acomodadas en una cama de {cama:g} x {cama:g} mm.\n")
         z.writestr("perfil.txt", "\n".join(f"{k}: {v}" for k, v in asdict(perfil).items()))
-    vista_previa(d, carpeta / "previa.png")
+    caja = pb["caja"]["lugar"] + caja_medidas(perfil) if base == "caja" else None
+    vista_previa(d, carpeta / "previa.png", peana=pb and pb["medidas"], caja=caja)
     camas.imagen(lista, cama, carpeta / "camas.png")
-    return {**_medidas(d, perfil), **cotizacion(d, perfil, piezas), "estilo": estilo, "perfil": asdict(perfil),
+    return {**_total({**_medidas(d, perfil), **cotizacion(d, perfil, piezas)}, datos_base),
+            "estilo": estilo, "perfil": asdict(perfil),
             "camas": [{"archivo": f"cama{k:02d}_{c['nombre']}.stl", "parte": c["parte"], "piezas": c["piezas"]}
                       for k, c in enumerate(lista, 1)]}
 
@@ -589,10 +675,46 @@ NOMBRES = {"perforado": (("frente_boca_abajo", "tapa"), ("frente", "tapa")),
            "doble": (("cuerpo", "cubierta", "separadores"), ("cuerpo", "cubierta", "separadores"))}
 
 
-def ensayo_png(texto: str, fuente: str, altura: float, perfil: Perfil, estilo: str = "relleno") -> bytes:
+LEEME_BASE = {
+    "peana": ("Peana con cable\n"
+              "base*_boca_abajo.stl: se imprimen asi, con la ranura en la cama (sin soportes).\n"
+              "tapa*.stl: la tapa de abajo. Si son varias, cada una une dos tramos de la base.\n"
+              "Pega los tramos, atornilla la tapa (tornillos de 3 mm, cabeza plana) y pega el letrero en la ranura.\n"
+              "El cable baja por atras del letrero, entra por el agujero junto a la ranura y sale por atras.\n"),
+    "caja": ("Caja de pila atras del letrero\n"
+             "caja_pila.stl: se imprime con la cara plana en la cama (sin soportes). Se pega atras del letrero,\n"
+             "donde marca el recuadro azul de la vista previa, con el puerto USB-C y el interruptor hacia abajo.\n"
+             "tapa_caja.stl: va del lado de la pared, con 4 tornillos de 3 mm cabeza plana. Sus dos ojos de\n"
+             "cerradura sirven para colgar el letrero (2 tornillos en la pared, a la distancia de los ojos).\n"
+             "pata.stl: imprime las que diga el resumen y pegalas atras en los extremos, para que quede parejo.\n"
+             "Adentro: porta pilas 1x18650, modulo de carga USB-C con salida de 5 V (tipo IP5306) e interruptor\n"
+             "de 12 mm. Conexion: pila -> B+/B- del modulo; salida 5 V -> interruptor -> tira LED de 5 V.\n"
+             "El cable de la tira sale por atras del letrero y entra por el agujero del costado de la caja.\n"),
+    "pila": ("Peana con pila recargable\n"
+             "base*_boca_abajo.stl: se imprimen asi, con la ranura en la cama (sin soportes).\n"
+             "tapa*.stl: la tapa de abajo. Si son varias, cada una une dos tramos de la base.\n"
+             "Adentro van: porta pilas 2x18650 (en paralelo), modulo de carga USB-C con salida de 5 V\n"
+             "(tipo IP5306, puerto en el agujero rectangular de atras) e interruptor de 12 mm.\n"
+             "Conexion: pilas -> B+/B- del modulo; salida 5 V -> interruptor -> tira LED de 5 V.\n"
+             "Usa pilas 18650 protegidas. El cable de la tira baja por atras del letrero y entra junto a la ranura.\n"
+             "Atornilla la tapa (tornillos de 3 mm, cabeza plana) y pega el letrero en la ranura.\n"),
+}
+
+
+def ensayo_png(texto: str, fuente: str, altura: float, perfil: Perfil, estilo: str = "relleno",
+               base: str = "ninguna") -> bytes:
     """Vista previa rapida (solo 2D) para probar texto, fuente y tamano."""
     buf = io.BytesIO()
-    vista_previa(disenar(texto, fuente, altura, perfil, estilo), buf, escala=1.0)
+    d = disenar(texto, fuente, altura, perfil, estilo)
+    peana = caja = None
+    if base == "caja":
+        from . import caja_pila
+        caja = caja_pila._lugar(unary_union([t["contorno"] for t in d["piezas"]]), *caja_medidas(perfil))[:2] \
+            + caja_medidas(perfil)
+    elif base != "ninguna":
+        from . import peana as pn
+        peana = pn.medidas(d, perfil)
+    vista_previa(d, buf, escala=1.0, peana=peana, caja=caja)
     return buf.getvalue()
 
 

@@ -12,7 +12,7 @@ from sqlmodel import Field, Session, SQLModel, select
 from ...nucleo.db import ARCHIVOS, engine, sesion
 from ...nucleo.modelos import Fase, Partida
 from ..base import Linea, Paso
-from . import colgador, generador, logo
+from . import colgador, generador, logo, peana
 from .generador import Perfil
 
 
@@ -42,7 +42,7 @@ class PerfilLed(SQLModel, table=True):
     cola_largo: float = Field(default=5.0, ge=0)
     cola_cuello: float = Field(default=4.0, gt=0)
     cola_cabeza: float = Field(default=6.0, gt=0)
-    cola_holgura: float = Field(default=0.2, ge=0)
+    cola_holgura: float = Field(default=0.15, ge=0)
     cola_alto: float = Field(default=25.0, gt=0)
     perf_agujero: float = Field(default=2.5, gt=0)
     perf_paso: float = Field(default=5.0, gt=0)
@@ -61,6 +61,14 @@ class PerfilLed(SQLModel, table=True):
     bola_pared: float = Field(default=2.0, gt=0)
     bola_cuello: float = Field(default=6.0, gt=0)
     bola_base: float = Field(default=30.0, gt=0)
+    peana_margen: float = Field(default=10.0, gt=0)
+    peana_ranura: float = Field(default=8.0, gt=0)
+    peana_pared: float = Field(default=2.4, gt=0)
+    peana_hueco: float = Field(default=24.0, gt=0)
+    peana_holgura: float = Field(default=0.3, ge=0)
+    peana_interruptor: float = Field(default=12.0, gt=0)
+    pila_wh: float = Field(default=22.0, gt=0)
+    tira_w_m: float = Field(default=5.0, gt=0)
 
     def medidas(self) -> Perfil:
         return Perfil(**{f.name: getattr(self, f.name) for f in fields(Perfil)})
@@ -109,6 +117,14 @@ class PerfilLedDatos(SQLModel):
     bola_pared: Optional[float] = PField(default=None, gt=0)
     bola_cuello: Optional[float] = PField(default=None, gt=0)
     bola_base: Optional[float] = PField(default=None, gt=0)
+    peana_margen: Optional[float] = PField(default=None, gt=0)
+    peana_ranura: Optional[float] = PField(default=None, gt=0)
+    peana_pared: Optional[float] = PField(default=None, gt=0)
+    peana_hueco: Optional[float] = PField(default=None, gt=0)
+    peana_holgura: Optional[float] = PField(default=None, ge=0)
+    peana_interruptor: Optional[float] = PField(default=None, gt=0)
+    pila_wh: Optional[float] = PField(default=None, gt=0)
+    tira_w_m: Optional[float] = PField(default=None, gt=0)
 
 
 class ConfigLetrero(BaseModel):
@@ -119,6 +135,7 @@ class ConfigLetrero(BaseModel):
     estilo: str = "relleno"  # relleno | neon | perforado | retro | doble
     logo: Optional[str] = None  # id de un logo SVG subido: si va, se usa en lugar del texto
     engrosar: float = PField(0, ge=0, le=6)  # mm por lado que se ensancha el logo (para que quepa la tira)
+    base: str = "ninguna"  # ninguna | peana | pila (peana con pila recargable)
 
     def forma(self) -> str:
         return _forma(self.fuente, self.logo, self.engrosar)
@@ -200,15 +217,27 @@ def borrar_perfil(perfil_id: int, s: Session = Depends(sesion)):
     s.commit()
 
 
+def _base_valida(base: str):
+    if base not in peana.TIPOS:
+        raise HTTPException(422, f"Base desconocida: {base}")
+
+
+@router.get("/bases")
+def lista_bases():
+    return [{"id": k, "nombre": v} for k, v in peana.TIPOS.items()]
+
+
 @router.get("/ensayo")
 async def ensayo(texto: str = Query(..., min_length=1, max_length=80), fuente: str = "Pacifico-Regular",
                  altura: float = Query(120, gt=10, le=400), perfil_id: Optional[int] = None,
                  estilo: str = "relleno", logo: Optional[str] = None,
-                 engrosar: float = Query(0, ge=0, le=6), s: Session = Depends(sesion)):
+                 engrosar: float = Query(0, ge=0, le=6), base: str = "ninguna", s: Session = Depends(sesion)):
     """Vista previa rapida (solo 2D): sirve para probar texto, fuente y tamano antes de crear el pedido."""
     medidas = perfil_de(s, perfil_id).medidas()
+    _base_valida(base)
     try:
-        png = await run_in_threadpool(generador.ensayo_png, texto, _forma(fuente, logo, engrosar), altura, medidas, estilo)
+        png = await run_in_threadpool(generador.ensayo_png, texto, _forma(fuente, logo, engrosar), altura, medidas,
+                                     estilo, base)
     except ValueError as e:
         raise HTTPException(422, str(e))
     return Response(png, media_type="image/png")
@@ -218,11 +247,13 @@ async def ensayo(texto: str = Query(..., min_length=1, max_length=80), fuente: s
 async def revision(texto: str = Query(..., min_length=1, max_length=80), fuente: str = "Pacifico-Regular",
                    altura: float = Query(120, gt=10, le=400), perfil_id: Optional[int] = None,
                    estilo: str = "relleno", logo: Optional[str] = None,
-                 engrosar: float = Query(0, ge=0, le=6), s: Session = Depends(sesion)):
+                 engrosar: float = Query(0, ge=0, le=6), base: str = "ninguna", s: Session = Depends(sesion)):
     """Medidas, piezas y avisos del diseno, para mostrarlos junto a la vista previa antes de generar."""
     medidas = perfil_de(s, perfil_id).medidas()
+    _base_valida(base)
     try:
-        return await run_in_threadpool(generador.revisar, texto, _forma(fuente, logo, engrosar), altura, medidas, estilo)
+        return await run_in_threadpool(generador.revisar, texto, _forma(fuente, logo, engrosar), altura, medidas,
+                                     estilo, base)
     except ValueError as e:
         raise HTTPException(422, str(e))
 
@@ -351,6 +382,8 @@ class Letrero(Linea):
             raise HTTPException(422, f"Fuente desconocida: {c['fuente']}")
         if c.get("estilo", "relleno") not in generador.ESTILOS:
             raise HTTPException(422, f"Estilo desconocido: {c['estilo']}")
+        if c.get("base", "ninguna") not in peana.TIPOS:
+            raise HTTPException(422, f"Base desconocida: {c['base']}")
         if c.get("logo"):
             try:
                 logo.ruta(c["logo"])
@@ -371,7 +404,7 @@ class Letrero(Linea):
             nombre = perfil.nombre
             medidas = perfil.medidas()
         try:
-            r = generador.generar(c.texto, c.forma(), c.altura, medidas, carpeta, c.estilo)
+            r = generador.generar(c.texto, c.forma(), c.altura, medidas, carpeta, c.estilo, c.base)
         except ValueError as e:
             raise HTTPException(422, str(e))
         return {**r, "perfil_nombre": nombre}
