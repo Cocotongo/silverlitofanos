@@ -47,6 +47,9 @@ class Perfil:
     colgador_largo: float = 15.0
     cable_ancho: float = 10.0
     cable_largo: float = 8.0
+    # pinza para el cable: aletas en zigzag junto a la salida; el cable pasa apretado y no jala la soldadura
+    pinza_cable: float = 2.8       # hueco por donde pasa el cable (un poco menos que el cable; 0 = sin pinza)
+    pinza_alto: float = 6.0        # alto de las aletas desde el piso
     # union entre piezas: cola de milano (macho en la pieza izquierda, hembra en la derecha)
     cola_largo: float = 5.0        # cuanto entra en la otra pieza (0 = sin cola de milano)
     cola_cuello: float = 4.0       # ancho en la linea del corte
@@ -439,6 +442,50 @@ def _cable(canal, pieza, p: Perfil):
                centro.x + p.cable_largo / 2, centro.y + p.cable_ancho / 2).intersection(c.buffer(-0.6))
 
 
+PINZA_ALETAS, PINZA_GRUESO = 3, 2.0
+
+
+def _pinza(cavidad, salida, p: Perfil):
+    """Aletas alternadas (una pegada a cada pared) alrededor de la salida del cable.
+
+    Cada aleta es un arco con centro en la salida, asi cruza el canal aunque vaya en curva o en
+    diagonal. El cable se mete en zigzag entre ellas: queda apretado y, si alguien lo jala, la
+    fuerza la aguantan las aletas y no la soldadura de la tira."""
+    import math
+    if p.pinza_cable <= 0 or salida.is_empty or cavidad.is_empty:
+        return Polygon()
+    c = salida.centroid
+    sx0, sy0, sx1, sy1 = salida.bounds
+    r0 = math.hypot(sx1 - sx0, sy1 - sy0) / 2 + 2.5
+    paso = PINZA_GRUESO + max(2 * p.pinza_cable, 5.0)
+    r_max = r0 + (PINZA_ALETAS - 1) * paso
+    cerca = [q for q in _poligonos(cavidad.intersection(c.buffer(r_max + 4))) if q.intersects(salida)]
+    if not cerca:
+        return Polygon()
+    trozo = cerca[0]
+    # empezamos a medir el arco del lado contrario a donde sigue el canal: asi ningun arco se parte
+    resto = trozo.difference(c.buffer(r0))
+    if resto.is_empty:
+        return Polygon()
+    th0 = math.atan2(resto.centroid.y - c.y, resto.centroid.x - c.x) + math.pi
+    pared = trozo.buffer(0.6)  # las aletas entran un poco en la pared para quedar soldadas a ella
+    aletas = []
+    for k in range(PINZA_ALETAS):
+        r = r0 + k * paso
+        circulo = LineString([(c.x + r * math.cos(th0 + 2 * math.pi * i / 180),
+                               c.y + r * math.sin(th0 + 2 * math.pi * i / 180)) for i in range(181)])
+        cruce = circulo.intersection(pared)
+        arcos = [ln for ln in getattr(cruce, "geoms", [cruce])
+                 if isinstance(ln, LineString) and p.pinza_cable + 3 < ln.length < 3 * p.ancho_minimo + 20]
+        if not arcos:
+            return Polygon() if k < 2 else unary_union(aletas).buffer(0)
+        for ln in arcos:
+            punta = Point(ln.coords[0] if k % 2 == 0 else ln.coords[-1])  # el hueco cambia de lado
+            aleta = ln.buffer(PINZA_GRUESO / 2, cap_style=2).intersection(pared)
+            aletas.append(aleta.difference(punta.buffer(p.pinza_cable + 0.6)))
+    return unary_union(aletas).buffer(0)
+
+
 def _gramos(m: Manifold, cascara=0.85, relleno=0.15) -> float:
     """Peso aproximado ya impreso: cascara (paredes y tapas) + relleno."""
     v_cascara = min(m.surface_area() * cascara, m.volume())
@@ -465,13 +512,18 @@ def construir(d: dict, p: Perfil):
                   _prisma(alojamiento, p.fondo_canal, p.profundidad + 1),
                   _prisma(tunel, p.base, p.base + p.alto_tunel),
                   _prisma(_colgador(contorno, p), -1, p.base + 0.01)]
+        pinza = Polygon()
         if t.get("cable"):
-            huecos.append(_prisma(_cable(w["canal"], caja, p), -1, p.base + 0.01))
+            salida_cable = _cable(w["canal"], caja, p)
+            huecos.append(_prisma(salida_cable, -1, p.base + 0.01))
+            pinza = _pinza(canal, salida_cable, p)
         if t.get("hembras") is not None and not t["hembras"].is_empty:
             huecos.append(_prisma(t["hembras"], -1, p.cola_alto + p.cola_holgura))
         carcasa = carcasa - Manifold.batch_boolean([h for h in huecos if not h.is_empty()], OpType.Add)
         if t.get("machos") is not None and not t["machos"].is_empty:
             carcasa = carcasa + _prisma(t["machos"], 0, p.cola_alto)
+        if not pinza.is_empty:
+            carcasa = carcasa + _prisma(pinza, p.base - 0.01, p.base + p.pinza_alto)
         ext = w["canal"].buffer(p.escalon - p.tapa_holgura)
         inter = w["canal"].buffer(p.escalon - p.tapa_holgura - p.tapa_pared)
         cubierta = (_prisma(ext.intersection(caja), p.fondo_canal, p.profundidad)
@@ -660,6 +712,8 @@ def generar(texto: str, fuente: str, altura: float, perfil: Perfil, carpeta: Pat
             f"cama{k:02d}_{c['nombre']}.stl: piezas {', '.join(map(str, c['piezas']))}" for k, c in enumerate(lista, 1))
             + f"\nCada archivo ya trae sus piezas acomodadas en una cama de {cama:g} x {cama:g} mm.\n")
         z.writestr("perfil.txt", "\n".join(f"{k}: {v}" for k, v in asdict(perfil).items()))
+        if perfil.pinza_cable > 0 and estilo not in ("retro", "doble"):
+            z.writestr("CABLE.txt", LEEME_CABLE.format(c=perfil.pinza_cable, a=perfil.pinza_alto))
     caja = pb["caja"]["lugar"] + caja_medidas(perfil) if base == "caja" else None
     vista_previa(d, carpeta / "previa.png", peana=pb and pb["medidas"], caja=caja)
     camas.imagen(lista, cama, carpeta / "camas.png")
@@ -673,6 +727,16 @@ def generar(texto: str, fuente: str, altura: float, perfil: Perfil, carpeta: Pat
 NOMBRES = {"perforado": (("frente_boca_abajo", "tapa"), ("frente", "tapa")),
            "retro": (("frente_boca_abajo", None), ("frente", None)),
            "doble": (("cuerpo", "cubierta", "separadores"), ("cuerpo", "cubierta", "separadores"))}
+
+
+LEEME_CABLE = (
+    "Pinza para el cable\n"
+    "La pieza que trae la salida del cable tiene aletas en arco alrededor del agujero ({a:g} mm de alto).\n"
+    "1. Termina la tira antes de las aletas (unos 3 cm antes de la salida).\n"
+    "2. Suelda el cable, ponle termofil sobre la soldadura y una gota de silicon caliente encima.\n"
+    "3. Mete el cable en zigzag entre las aletas, apretado (hueco de {c:g} mm), y sacalo por el agujero.\n"
+    "Asi, si alguien jala el cable, la fuerza la aguantan las aletas y no la soldadura.\n"
+    "Si tu cable no entra o queda flojo, cambia «Pinza del cable: hueco» en el perfil LED (0 = sin pinza).\n")
 
 
 LEEME_BASE = {

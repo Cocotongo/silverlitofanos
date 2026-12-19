@@ -60,6 +60,8 @@ export interface PerfilLed {
   colgador_largo: number;
   cable_ancho: number;
   cable_largo: number;
+  pinza_cable: number;
+  pinza_alto: number;
   cola_largo: number;
   cola_cuello: number;
   cola_cabeza: number;
@@ -142,6 +144,8 @@ export const CAMPOS_PERFIL: { grupo: string; campos: { id: keyof PerfilLed; text
       { id: 'colgador_largo', texto: 'Colgador: largo' },
       { id: 'cable_ancho', texto: 'Salida de cable: ancho' },
       { id: 'cable_largo', texto: 'Salida de cable: largo' },
+      { id: 'pinza_cable', texto: 'Pinza del cable: hueco (un poco menos que el cable; 0 = sin pinza)' },
+      { id: 'pinza_alto', texto: 'Pinza del cable: alto de las aletas' },
     ],
   },
   {
