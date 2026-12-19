@@ -481,7 +481,12 @@ def construir(d: dict, p: Perfil):
     return salida
 
 
-def vista_previa(d: dict, ruta, escala=2.0, peana=None):
+def caja_medidas(p: Perfil) -> tuple[float, float]:
+    from . import caja_pila
+    return caja_pila._exterior(p)[:2]
+
+
+def vista_previa(d: dict, ruta, escala=2.0, peana=None, caja=None):
     """Vista de frente: canal encendido, contorno, cortes y colas de milano (y la peana, si va)."""
     todo = unary_union([w["contorno"] for w in d["palabras"]])
     if d.get("estilo") in ("retro", "doble"):
@@ -527,7 +532,15 @@ def vista_previa(d: dict, ruta, escala=2.0, peana=None):
         dib.line(tx([(x, y0 - 3), (x, y1 + 3)]), fill=(90, 160, 255), width=2)
         if t.get("machos") is not None:
             pinta(t["machos"], (90, 160, 255))
+    if caja:  # la caja de pila va atras: se marca su contorno
+        cx, cy, cl, cw = caja
+        dib.rectangle(_rect(tx([(cx, cy), (cx + cl, cy + cw)])), outline=(120, 200, 255), width=2)
     img.save(ruta, "PNG")
+
+
+def _rect(pts):
+    (ax, ay), (bx, by) = pts
+    return [min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)]
 
 
 def _medidas(d, p: Perfil) -> dict:
@@ -567,7 +580,17 @@ def _con_base(d, p: Perfil, piezas, base: str) -> tuple[dict, dict | None]:
     if base == "ninguna":
         return {}, None
     from . import peana
+    if base == "caja":
+        from . import caja_pila
+        cb = caja_pila.construir(d, p)
+        partes = [cb["caja"], cb["tapa"], *cb["patas"]]
+        datos = {"base": base, "base_medidas": cb["medidas"], "base_gramos": round(sum(_gramos(m) for m in partes)),
+                 "base_piezas": len(partes), "autonomia_h": peana.autonomia(_metros_tira(d, p), p, pilas=1)}
+        d["advertencias"] = d["advertencias"] + cb["avisos"]
+        return datos, {"caja": cb, "medidas": None, "armada": cb["armada"],
+                       "camas": [("caja_pila", [cb["caja"]]), ("tapa_caja", [cb["tapa"]]), ("patas", cb["patas"])]}
     pb = peana.construir(d, p, base)
+    pb["camas"] = [("base", pb["tramos"]), ("tapa_base", pb["tapas"])]
     md = pb["medidas"]
     datos = {"base": base, "base_medidas": f"{md['ancho']:.0f} x {md['fondo']:.0f} x {md['alto']:.0f} mm",
              "base_gramos": round(sum(_gramos(m) for m in pb["tramos"] + pb["tapas"])),
@@ -615,13 +638,21 @@ def generar(texto: str, fuente: str, altura: float, perfil: Perfil, carpeta: Pat
         cama = perfil.pieza_max + 10
         lista = camas.camas_de(piezas, cama, camas_n)
         if pb:
-            for k, m in enumerate(pb["tramos"], 1):
-                z.writestr(f"base/base{k:02d}_boca_abajo.stl", stl_bytes(m))
-            for k, m in enumerate(pb["tapas"], 1):
-                z.writestr(f"base/tapa{k:02d}.stl", stl_bytes(m))
+            if base == "caja":
+                z.writestr("base/caja_pila.stl", stl_bytes(pb["caja"]["caja"]))
+                z.writestr("base/tapa_caja.stl", stl_bytes(pb["caja"]["tapa"]))
+                if pb["caja"]["patas"]:
+                    z.writestr("base/pata.stl", stl_bytes(pb["caja"]["patas"][0]))
+            else:
+                for k, m in enumerate(pb["tramos"], 1):
+                    z.writestr(f"base/base{k:02d}_boca_abajo.stl", stl_bytes(m))
+                for k, m in enumerate(pb["tapas"], 1):
+                    z.writestr(f"base/tapa{k:02d}.stl", stl_bytes(m))
             z.writestr("montaje/base.stl", stl_bytes(pb["armada"]))
             z.writestr("base/LEEME.txt", LEEME_BASE[base])
-            for nombre, mallas in (("base", pb["tramos"]), ("tapa_base", pb["tapas"])):
+            for nombre, mallas in pb["camas"]:
+                if not mallas:
+                    continue
                 lista += camas.camas_de([{"n": k, "carcasa": m} for k, m in enumerate(mallas, 1)], cama, (nombre,))
         for k, c in enumerate(lista, 1):
             z.writestr(f"camas/cama{k:02d}_{c['nombre']}.stl", stl_bytes(c["malla"]))
@@ -629,7 +660,8 @@ def generar(texto: str, fuente: str, altura: float, perfil: Perfil, carpeta: Pat
             f"cama{k:02d}_{c['nombre']}.stl: piezas {', '.join(map(str, c['piezas']))}" for k, c in enumerate(lista, 1))
             + f"\nCada archivo ya trae sus piezas acomodadas en una cama de {cama:g} x {cama:g} mm.\n")
         z.writestr("perfil.txt", "\n".join(f"{k}: {v}" for k, v in asdict(perfil).items()))
-    vista_previa(d, carpeta / "previa.png", peana=pb and pb["medidas"])
+    caja = pb["caja"]["lugar"] + caja_medidas(perfil) if base == "caja" else None
+    vista_previa(d, carpeta / "previa.png", peana=pb and pb["medidas"], caja=caja)
     camas.imagen(lista, cama, carpeta / "camas.png")
     return {**_total({**_medidas(d, perfil), **cotizacion(d, perfil, piezas)}, datos_base),
             "estilo": estilo, "perfil": asdict(perfil),
@@ -649,6 +681,15 @@ LEEME_BASE = {
               "tapa*.stl: la tapa de abajo. Si son varias, cada una une dos tramos de la base.\n"
               "Pega los tramos, atornilla la tapa (tornillos de 3 mm, cabeza plana) y pega el letrero en la ranura.\n"
               "El cable baja por atras del letrero, entra por el agujero junto a la ranura y sale por atras.\n"),
+    "caja": ("Caja de pila atras del letrero\n"
+             "caja_pila.stl: se imprime con la cara plana en la cama (sin soportes). Se pega atras del letrero,\n"
+             "donde marca el recuadro azul de la vista previa, con el puerto USB-C y el interruptor hacia abajo.\n"
+             "tapa_caja.stl: va del lado de la pared, con 4 tornillos de 3 mm cabeza plana. Sus dos ojos de\n"
+             "cerradura sirven para colgar el letrero (2 tornillos en la pared, a la distancia de los ojos).\n"
+             "pata.stl: imprime las que diga el resumen y pegalas atras en los extremos, para que quede parejo.\n"
+             "Adentro: porta pilas 1x18650, modulo de carga USB-C con salida de 5 V (tipo IP5306) e interruptor\n"
+             "de 12 mm. Conexion: pila -> B+/B- del modulo; salida 5 V -> interruptor -> tira LED de 5 V.\n"
+             "El cable de la tira sale por atras del letrero y entra por el agujero del costado de la caja.\n"),
     "pila": ("Peana con pila recargable\n"
              "base*_boca_abajo.stl: se imprimen asi, con la ranura en la cama (sin soportes).\n"
              "tapa*.stl: la tapa de abajo. Si son varias, cada una une dos tramos de la base.\n"
@@ -665,11 +706,15 @@ def ensayo_png(texto: str, fuente: str, altura: float, perfil: Perfil, estilo: s
     """Vista previa rapida (solo 2D) para probar texto, fuente y tamano."""
     buf = io.BytesIO()
     d = disenar(texto, fuente, altura, perfil, estilo)
-    peana = None
-    if base != "ninguna":
+    peana = caja = None
+    if base == "caja":
+        from . import caja_pila
+        caja = caja_pila._lugar(unary_union([t["contorno"] for t in d["piezas"]]), *caja_medidas(perfil))[:2] \
+            + caja_medidas(perfil)
+    elif base != "ninguna":
         from . import peana as pn
         peana = pn.medidas(d, perfil)
-    vista_previa(d, buf, escala=1.0, peana=peana)
+    vista_previa(d, buf, escala=1.0, peana=peana, caja=caja)
     return buf.getvalue()
 
 

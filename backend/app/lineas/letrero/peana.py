@@ -22,7 +22,7 @@ from shapely.ops import unary_union
 from . import generador as g
 
 TIPOS = {"ninguna": "Sin base (va colgado)", "peana": "Peana con cable",
-         "pila": "Peana con pila recargable (USB-C)"}
+         "pila": "Peana con pila recargable (USB-C)", "caja": "Colgado, con caja de pila atrás (USB-C)"}
 REBAJE = 2.0      # grosor de la tapa de abajo
 TECHO = 2.5       # lo que queda entre el fondo de la ranura y el hueco
 MIN_PILAS = 130   # largo de hueco para porta pilas 2x18650 (~80 mm) + modulo + interruptor
@@ -152,8 +152,10 @@ def construir(d: dict, p, tipo: str) -> dict:
     return {"tramos": imprimir, "tapas": tapas, "armada": armada, "medidas": md, "avisos": avisos}
 
 
-def autonomia(tira_m: float, p) -> float:
-    """Horas aproximadas con la pila llena, a todo brillo (85 % de eficiencia del modulo)."""
+def autonomia(tira_m: float, p, pilas: int = 2) -> float:
+    """Horas aproximadas con la pila llena, a todo brillo (85 % de eficiencia del modulo).
+
+    `pila_wh` es la energia de las 2 pilas de la peana; la caja trasera lleva 1."""
     consumo = max(tira_m * p.tira_w_m, 0.1)
-    return round(p.pila_wh * 0.85 / consumo, 1)
+    return round(p.pila_wh * pilas / 2 * 0.85 / consumo, 1)
 

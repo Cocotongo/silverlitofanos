@@ -17,7 +17,7 @@ export const LETRERO_UI: LineaUI = {
     (p.config['estilo'] && p.config['estilo'] !== 'relleno'
       ? ' · ' + (ESTILOS_UI.find((e) => e.id === p.config['estilo'])?.titulo ?? '').toLowerCase()
       : '') +
-    (p.config['base'] === 'pila' ? ' · peana con pila' : p.config['base'] === 'peana' ? ' · peana' : ''),
+    ({ pila: ' · peana con pila', peana: ' · peana', caja: ' · caja de pila' }[String(p.config['base'])] ?? ''),
   resumen: (p) =>
     `${p.resumen['medidas']} · ${p.resumen['piezas']} piezas · ≈ ${p.resumen['gramos']} g · perfil ${p.resumen['perfil_nombre']}`,
   generar: 'Generar piezas',
@@ -83,6 +83,9 @@ export const LETRERO_UI: LineaUI = {
       </select>
       @if (valor().base === 'pila') {
         <small class="pista">Usa tira LED de 5 V. Adentro van 2 pilas 18650, módulo de carga USB-C e interruptor.</small>
+      } @else if (valor().base === 'caja') {
+        <small class="pista">Usa tira LED de 5 V. La caja va pegada atrás (recuadro azul en la vista previa) con 1 pila 18650,
+          módulo USB-C e interruptor abajo; el letrero se cuelga de los ojos de su tapa.</small>
       }
     </div>
     <div>

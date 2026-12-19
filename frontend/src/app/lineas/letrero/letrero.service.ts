@@ -12,7 +12,7 @@ export interface ConfigLetrero {
   /** mm por lado que se ensancha el logo para que quepa la tira en trazos delgados. */
   engrosar?: number;
   /** Base para pararlo en un mueble: sin base (colgado), peana con cable o peana con pila recargable. */
-  base?: 'ninguna' | 'peana' | 'pila';
+  base?: 'ninguna' | 'peana' | 'pila' | 'caja';
 }
 
 /** Medidas, piezas y avisos del diseño antes de generar. */
@@ -35,6 +35,7 @@ export const BASES_UI: { id: NonNullable<ConfigLetrero['base']>; texto: string }
   { id: 'ninguna', texto: 'Sin base (va colgado en la pared)' },
   { id: 'peana', texto: 'Peana con cable' },
   { id: 'pila', texto: 'Peana con pila recargable (USB-C)' },
+  { id: 'caja', texto: 'Colgado, con caja de pila atrás (USB-C)' },
 ];
 
 /** Medidas de construcción del letrero; cambian si cambia el proveedor de la tira. */

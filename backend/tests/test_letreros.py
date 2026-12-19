@@ -328,4 +328,27 @@ def test_peana_invalida():
     assert cliente.get("/api/lineas/letrero/revision", params={"texto": "Hi", "base": "mesa"}).status_code == 422
     assert nueva_partida(cliente, data={"cliente": "X", "linea": "letrero", "producto": "letrero-chico",
                                         "config": '{"base": "mesa"}'}).status_code == 422
-    assert {b["id"] for b in cliente.get("/api/lineas/letrero/bases").json()} == {"ninguna", "peana", "pila"}
+    assert {b["id"] for b in cliente.get("/api/lineas/letrero/bases").json()} == {"ninguna", "peana", "pila", "caja"}
+
+
+def test_caja_de_pila_atras():
+    from app.lineas.letrero import caja_pila
+    p = generador.Perfil()
+    d = generador.disenar("Hola Ana", "Pacifico-Regular", 120, p)
+    cb = caja_pila.construir(d, p)
+    for m in [cb["caja"], cb["tapa"], *cb["patas"], cb["armada"]]:
+        assert m.status().name == "NoError" and m.volume() > 0
+    assert cb["caja"].bounding_box()[2] == pytest.approx(0, abs=1e-6) and len(cb["patas"]) >= 2
+    # armada: atras del letrero (z <= 0), sin chocar con ninguna pieza
+    assert cb["armada"].bounding_box()[5] == pytest.approx(0, abs=1e-6)
+    for pz in generador.construir(d, p):
+        for _, m in pz["montaje"]:
+            assert (m ^ cb["armada"]).volume() < 1e-3
+    with pytest.raises(ValueError):
+        caja_pila.construir(generador.disenar("Hi", "Pacifico-Regular", 120, p, "retro"), p)
+    r = nueva_partida(cliente, data={"cliente": "Caja", "linea": "letrero", "producto": "letrero-chico",
+                                     "config": '{"texto": "Hi", "base": "caja"}'}).json()
+    g = cliente.post(f"/api/partidas/{r['id']}/generar").json()["resumen"]
+    assert g["base"] == "caja" and g["autonomia_h"] > 0
+    assert {"caja_pila", "tapa_caja"} <= {c["parte"] for c in g["camas"]}  # en uno chico no siempre hay patas
+    assert cliente.get("/api/lineas/letrero/ensayo", params={"texto": "Hi", "base": "caja"}).content[:4] == b"\x89PNG"
