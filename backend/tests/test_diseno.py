@@ -121,3 +121,83 @@ def test_liga_vence():
     assert servicio.liga_vencida(respondida, ahora)
     respondida.respondida_en = ahora - timedelta(days=2)
     assert not servicio.liga_vencida(respondida, ahora)
+
+
+def test_vista_3d_y_angulos_en_la_liga():
+    """La liga trae una copia ligera del modelo y 4 fotos de angulos, nunca el STL de produccion."""
+    import gzip
+    import zipfile
+
+    from app.diseno import vista3d
+    from app.nucleo.db import ARCHIVOS
+
+    p = litofano()
+    cliente.post(f"/api/partidas/{p['id']}/generar")
+    v = cliente.post(f"/api/partidas/{p['id']}/versiones").json()
+    pub = cliente.get(f"/api/publico/diseno/{v['token']}").json()
+    assert pub["modelo_3d"] is True and pub["angulos"] == ["frente", "tres_cuartos", "lado", "arriba"]
+
+    r = cliente.get(f"/api/publico/diseno/{v['token']}/modelo")
+    assert r.status_code == 200 and r.headers["content-encoding"] == "gzip"
+    grupos = vista3d.decodificar(r.content)  # httpx ya lo descomprimio
+    triangulos = sum(len(f) for _, _, f in grupos)
+    assert 1000 < triangulos <= vista3d.TRIANGULOS_MAX
+
+    # la copia ligera conserva el tamano del panel (100 mm de foto + marco) pero no es el STL de produccion
+    zips = sorted(ARCHIVOS.glob("*/versiones/v1/litofano.zip"), key=lambda f: f.stat().st_mtime)
+    with zipfile.ZipFile(zips[-1]) as z:
+        stl = z.read(z.namelist()[0])
+    assert len(stl) > 5 * len(gzip.compress(r.content))
+    v_min = min(vv.min(0) for _, vv, _ in grupos)
+    v_max = max(vv.max(0) for _, vv, _ in grupos)
+    produccion = vista3d.leer_stl(stl).reshape(-1, 3)
+    assert abs((v_max - v_min)[0] - (produccion.max(0) - produccion.min(0))[0]) < 2
+
+    for n in range(1, 5):
+        a = cliente.get(f"/api/publico/diseno/{v['token']}/angulo/{n}")
+        assert a.status_code == 200 and a.content[:4] == b"\x89PNG"
+    assert cliente.get(f"/api/publico/diseno/{v['token']}/angulo/5").status_code == 404
+    assert cliente.get(f"/api/publico/diseno/no-existe/modelo").status_code == 404
+
+
+def test_version_sin_vista_3d_sale_igual(monkeypatch):
+    """Si preparar la vista 3D falla, la version se manda con la foto de siempre."""
+    from app.diseno import vista3d
+
+    def falla(*a, **k):
+        raise RuntimeError("malla rota")
+    monkeypatch.setattr(vista3d, "generar", falla)
+    p = litofano()
+    cliente.post(f"/api/partidas/{p['id']}/generar")
+    v = cliente.post(f"/api/partidas/{p['id']}/versiones")
+    assert v.status_code == 201
+    pub = cliente.get(f"/api/publico/diseno/{v.json()['token']}").json()
+    assert pub["modelo_3d"] is False and pub["angulos"] == []
+    assert cliente.get(f"/api/publico/diseno/{v.json()['token']}/modelo").status_code == 404
+
+
+def test_codificar_y_simplificar():
+    import numpy as np
+
+    from app.diseno import vista3d
+    from app.lineas.base import DE_PIE
+
+    # una rejilla fina de 200x200 celdas (80 000 triangulos) se reduce y vuelve igual de grande
+    n = 200
+    x, y = np.meshgrid(np.linspace(0, 100, n + 1), np.linspace(0, 50, n + 1))
+    v = np.stack([x, y, np.sin(x / 7) * 2], -1)
+    a, b, c, d = v[:-1, :-1], v[:-1, 1:], v[1:, 1:], v[1:, :-1]
+    tri = np.concatenate([np.stack([a, b, c], -2), np.stack([a, c, d], -2)]).reshape(-1, 3, 3).astype(np.float32)
+    pieza = vista3d.Pieza("cara_blanco.stl", tri, vista3d.color_de("cara_blanco.stl"))
+    res = vista3d.simplificar([pieza], 20_000)
+    assert sum(len(f) for _, _, f in res) <= 20_000
+    (color, vv, ff), = vista3d.decodificar(vista3d.codificar(res))
+    assert color == (238, 232, 218) and len(ff) == len(res[0][2])
+    assert np.allclose(vv.min(0)[:2], [0, 0], atol=0.6) and np.allclose(vv.max(0)[:2], [100, 50], atol=0.6)
+
+    # de pie: lo que miraba a +Z mira a -Y
+    de_pie = vista3d.transformar(np.array([[[0, 0, 0], [1, 0, 0], [0, 1, 5]]], np.float32), DE_PIE)
+    assert np.allclose(de_pie[0, 2], [0, -5, 1])
+
+    img = vista3d.foto(vista3d.decodificar(vista3d.codificar(res)), -35, 22, (200, 150))
+    assert img.size == (200, 150) and img.getpixel((100, 75)) != vista3d.FONDO

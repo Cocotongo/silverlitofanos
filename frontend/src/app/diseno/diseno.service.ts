@@ -37,6 +37,10 @@ export interface DisenoPublico {
   comentario: string;
   respondida_en: string | null;
   ultima: boolean;
+  /** Hay copia ligera del modelo para girarlo (versiones antiguas no la tienen). */
+  modelo_3d: boolean;
+  /** Fotos de ángulos disponibles, en orden: frente, tres_cuartos, lado, arriba. */
+  angulos: string[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -87,6 +91,15 @@ export class DisenoService {
 
   urlPreviaPublica(token: string) {
     return `${this.api}/publico/diseno/${token}/previa`;
+  }
+
+  urlModeloPublico(token: string) {
+    return `${this.api}/publico/diseno/${token}/modelo`;
+  }
+
+  /** n empieza en 1, en el orden de DisenoPublico.angulos. */
+  urlAnguloPublico(token: string, n: number) {
+    return `${this.api}/publico/diseno/${token}/angulo/${n}`;
   }
 
   aprobarPublico(token: string) {

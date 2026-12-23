@@ -83,3 +83,19 @@ def test_caras_embonan_en_base_y_tapa(tmp_path):
     z = m["alto_base"] - m["ranura"]
     assert (generador.base(m) ^ anillo.translate((0, 0, z))).volume() < 1e-3
     assert (generador.tapa(m).translate((0, 0, z + L - m["ranura"])) ^ anillo.translate((0, 0, z))).volume() < 1e-3
+
+
+def test_vista_3d_del_cubo_armado():
+    """En la liga el cliente ve el cubo armado (89 x 89 x 106 mm), no las 6 piezas encimadas."""
+    from app.diseno import vista3d
+
+    p = crear().json()
+    assert cliente.post(f"/api/partidas/{p['id']}/generar").status_code == 200
+    v = cliente.post(f"/api/partidas/{p['id']}/versiones").json()
+    r = cliente.get(f"/api/publico/diseno/{v['token']}/modelo")
+    assert r.status_code == 200
+    grupos = vista3d.decodificar(r.content)
+    assert len(grupos) == 6
+    todos = np.concatenate([vv for _, vv, _ in grupos])
+    ancho, fondo, alto = todos.max(0) - todos.min(0)
+    assert abs(ancho - 88.6) < 1.5 and abs(fondo - 88.6) < 1.5 and abs(alto - 106) < 1.5

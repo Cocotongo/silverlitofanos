@@ -1,6 +1,7 @@
 """Reglas de versiones de diseño: congelar lo generado, aprobarlo y el candado de produccion."""
 import os
 import shutil
+import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -11,6 +12,7 @@ from sqlmodel import Session, col, select
 from ..lineas import LINEAS
 from ..nucleo.db import ARCHIVOS
 from ..nucleo.modelos import FASES_TALLER, Fase, Partida
+from . import vista3d
 from .modelos import EstadoVersion, VersionDiseno
 
 PREVIA = "previa.png"
@@ -84,6 +86,10 @@ def crear(s: Session, p: Partida) -> VersionDiseno:
     archivo = l.descarga if (origen / l.descarga).is_file() else ""
     if archivo:
         shutil.copy2(origen / archivo, destino / archivo)
+        with zipfile.ZipFile(destino / archivo) as z:
+            nombres = z.namelist()
+        # copia ligera del modelo y fotos de angulos para la liga del cliente (si falla, la version sale igual)
+        vista3d.intentar(destino / archivo, l.piezas_vista(p, origen, nombres), destino)
     for v in anteriores:
         if v.estado == EstadoVersion.enviada:
             v.estado = EstadoVersion.reemplazada

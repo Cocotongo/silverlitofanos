@@ -11,7 +11,7 @@ from sqlmodel import Field, Session, SQLModel, select
 
 from ...nucleo.db import ARCHIVOS, engine, sesion
 from ...nucleo.modelos import Fase, Partida
-from ..base import Linea, Paso
+from ..base import DE_PIE, Linea, Paso, PiezaVista
 from . import colgador, generador, logo, peana
 from .generador import Perfil
 
@@ -396,6 +396,10 @@ class Letrero(Linea):
 
     def actualizar_config(self, actual, cambios):
         return self._validar(super().actualizar_config(actual, cambios))
+
+    def piezas_vista(self, partida: Partida, carpeta: Path, nombres: list[str]) -> list[PiezaVista]:
+        # el montaje esta acostado, con la cara hacia +Z: el cliente lo ve de pie
+        return [PiezaVista(p.nombre, DE_PIE) for p in super().piezas_vista(partida, carpeta, nombres)]
 
     def generar(self, pedido: Partida, carpeta: Path) -> dict:
         c = ConfigLetrero(**pedido.config)
