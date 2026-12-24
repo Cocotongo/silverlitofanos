@@ -11,10 +11,25 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Optional
 
+import numpy as np
 from fastapi import APIRouter
 from pydantic import BaseModel
 
 from ..nucleo.modelos import Fase, Partida
+
+
+# para piezas_vista: lo que esta acostado con la cara hacia +Z queda de pie, con la cara hacia -Y
+DE_PIE = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], dtype=float)
+
+
+@dataclass(frozen=True)
+class PiezaVista:
+    """Una pieza del ZIP en la vista 3D que ve el cliente."""
+    nombre: str                                      # ruta dentro del ZIP
+    matriz: Optional[np.ndarray] = None              # 4x4 para armarla; None = tal cual
+    color: Optional[tuple[int, int, int]] = None     # None = se adivina por el nombre (blanco, negro...)
+    # cambio de filamento: lo que queda arriba de esa Z (en coordenadas de la pieza, antes de la matriz)
+    arriba: Optional[tuple[float, tuple[int, int, int]]] = None
 
 
 @dataclass(frozen=True)
@@ -61,6 +76,15 @@ class Linea:
     def generar(self, pedido: Partida, carpeta: Path) -> dict[str, Any]:
         """Crea los archivos de produccion en la carpeta de la partida y devuelve un resumen."""
         raise NotImplementedError
+
+    def piezas_vista(self, partida: Partida, carpeta: Path, nombres: list[str]) -> list["PiezaVista"]:
+        """Que STL del ZIP ve el cliente en la vista 3D y como se acomodan.
+
+        Deben quedar armadas, con Z hacia arriba y el frente mirando hacia -Y. Por defecto: la carpeta
+        montaje/ si existe, si no las piezas sueltas de la raiz, tal cual.
+        """
+        armadas = [n for n in nombres if n.startswith("montaje/") and n.lower().endswith(".stl")]
+        return [PiezaVista(n) for n in armadas or [n for n in nombres if n.lower().endswith(".stl") and "/" not in n]]
 
     def nombre_descarga(self, partida: Partida, folio: str, cliente: str) -> str:
         return f"{folio}-{partida.id}_{cliente.replace(' ', '_')}{Path(self.descarga).suffix}"

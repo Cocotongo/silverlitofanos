@@ -9,12 +9,13 @@ from enum import Enum
 from pathlib import Path
 from typing import Optional
 
+import numpy as np
 from fastapi import HTTPException
 from PIL import Image
 from pydantic import BaseModel, Field, field_validator
 
 from ...nucleo.modelos import Fase, Partida
-from ..base import Archivo, Linea, Paso
+from ..base import DE_PIE, Archivo, Linea, Paso, PiezaVista
 from . import generador as g
 
 
@@ -142,6 +143,38 @@ class Stand(Linea):
 
     def acepta_archivo(self, nombre: str, tipo: str) -> bool:
         return tipo in ("image/png", "image/jpeg") or nombre.lower().endswith((".png", ".jpg", ".jpeg"))
+
+    def piezas_vista(self, partida: Partida, carpeta: Path, nombres: list[str]) -> list[PiezaVista]:
+        """El stand armado: la placa de pie en la ranura de la base, con la tarjeta y el logo pegados."""
+        c = ConfigStand(**partida.config)
+        logo = carpeta / partida.archivos[0] if partida.archivos else None
+        b = banner(c, str(logo) if logo and logo.is_file() else None)
+        zx, zy = g.disenar(b)["zona_tarjeta"].bounds[:2]
+        placa, relieve, texto = c.color_placa.rgb(), c.color_relieve.rgb(), c.color_texto.rgb()
+        _, _, _, _, _, y_ranura = g.base_2d(b)
+        # placa acostada (cara en +Z) -> de pie con la cara hacia -Y, centrada en la ranura y metida en ella
+        de_pie = np.eye(4)
+        de_pie[:3, 3] = ((b.base_largo - b.ancho) / 2, y_ranura + b.grosor, b.base_alto - b.ranura_prof)
+        de_pie = de_pie @ DE_PIE
+
+        def pegada(dx, dy, dz):
+            m = np.eye(4)
+            m[:3, 3] = (dx, dy, dz)
+            return de_pie @ m
+        out = []
+        for n in nombres:
+            stem = n.rsplit("/", 1)[-1]
+            if not stem.lower().endswith(".stl") or "/" in n:
+                continue
+            if "_placa_" in stem:
+                out.append(PiezaVista(n, de_pie, placa, (b.grosor, relieve)))
+            elif "_tarjeta_bancaria_" in stem:
+                out.append(PiezaVista(n, pegada(zx, zy, b.grosor - 0.4), relieve, (b.tarjeta_grosor, texto)))
+            elif "_logo_" in stem:
+                out.append(PiezaVista(n, pegada(0, 0, b.grosor - 0.4), relieve, (b.logo_grosor, texto)))
+            elif "_base_" in stem:
+                out.append(PiezaVista(n, None, relieve, (b.base_alto, texto)))
+        return out
 
     def generar(self, pedido: Partida, carpeta: Path) -> dict:
         c = ConfigStand(**pedido.config)

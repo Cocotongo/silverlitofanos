@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from sqlmodel import Field, Session, SQLModel, select
 
@@ -14,7 +14,7 @@ from ..nucleo.db import sesion
 from ..nucleo.partidas import PartidaLeer, leer, obtener
 from ..ventas import dominio
 from ..ventas.modelos import Cliente, Orden
-from . import servicio
+from . import servicio, vista3d
 from .modelos import EstadoVersion, VersionDiseno
 
 router = APIRouter(prefix="/api", tags=["diseño"])
@@ -131,6 +131,8 @@ class Publico(BaseModel):
     comentario: str
     respondida_en: Optional[datetime]
     ultima: bool  # es la version mas nueva que se le mando
+    modelo_3d: bool = False  # hay copia ligera del modelo para girarlo
+    angulos: list[str] = []  # fotos de angulos disponibles, en orden (frente, tres_cuartos, lado, arriba)
 
 
 def _por_token(s: Session, token: str) -> VersionDiseno:
@@ -149,7 +151,9 @@ def _publico(s: Session, v: VersionDiseno) -> Publico:
     l = LINEAS.get(p.linea)
     prod = l.producto(p.producto) if l else None
     ultima = servicio.versiones(s, p.id)[-1].id == v.id
-    return Publico(cliente=c.nombre.split()[0] if c.nombre.split() else c.nombre, folio=dominio.folio(o.id, o.estado),
+    carpeta = servicio.carpeta_version(p, v.numero)
+    return Publico(modelo_3d=(carpeta / vista3d.MODELO).is_file(), angulos=vista3d.angulos_de(carpeta),
+                   cliente=c.nombre.split()[0] if c.nombre.split() else c.nombre, folio=dominio.folio(o.id, o.estado),
                    producto=prod["nombre"] if prod else p.producto, numero=v.numero,
                    estado=EstadoVersion(v.estado), comentario=v.comentario, respondida_en=v.respondida_en,
                    ultima=ultima)
@@ -164,6 +168,25 @@ def ver_publico(token: str, s: Session = Depends(sesion)):
 def previa_publica(token: str, s: Session = Depends(sesion)):
     v = _por_token(s, token)
     return _servir(servicio.carpeta_version(obtener(s, v.partida_id), v.numero) / servicio.PREVIA)
+
+
+@router.get("/publico/diseno/{token}/modelo")
+def modelo_publico(token: str, s: Session = Depends(sesion)):
+    """Copia ligera (simplificada y en formato propio) para la vista 3D; nunca el STL de produccion."""
+    v = _por_token(s, token)
+    ruta = servicio.carpeta_version(obtener(s, v.partida_id), v.numero) / vista3d.MODELO
+    if not ruta.is_file():
+        raise HTTPException(404, "Esta versión no tiene vista 3D")
+    return Response(ruta.read_bytes(), media_type="application/octet-stream",
+                    headers={"Content-Encoding": "gzip", "Cache-Control": "private, max-age=86400"})
+
+
+@router.get("/publico/diseno/{token}/angulo/{n}")
+def angulo_publico(token: str, n: int, s: Session = Depends(sesion)):
+    v = _por_token(s, token)
+    if not 1 <= n <= len(vista3d.ANGULOS):
+        raise HTTPException(404, "Ángulo no encontrado")
+    return _servir(servicio.carpeta_version(obtener(s, v.partida_id), v.numero) / f"angulo{n}.png")
 
 
 @router.post("/publico/diseno/{token}/aprobar", response_model=Publico)

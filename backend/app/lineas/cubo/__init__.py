@@ -3,10 +3,11 @@ import zipfile
 from enum import Enum
 from pathlib import Path
 
+import numpy as np
 from pydantic import BaseModel, Field
 
 from ...nucleo.modelos import Fase, Partida
-from ..base import Archivo, Linea, Paso
+from ..base import Archivo, Linea, Paso, PiezaVista
 from . import generador
 
 
@@ -69,6 +70,30 @@ class Cubo(Linea):
         piezas.rmdir()
         return r
 
+    def piezas_vista(self, partida: Partida, carpeta: Path, nombres: list[str]) -> list[PiezaVista]:
+        """El cubo armado: base, las 4 caras en su ranura (cara1 al frente, las demas girando) y la tapa."""
+        c = ConfigCubo(**partida.config)
+        m = generador.medidas(c.lado, c.material.value)
+        L = m["lado"]
+        z_caras = m["alto_base"] - m["ranura"]
+        out = []
+        for n in nombres:
+            stem = n.rsplit("/", 1)[-1].lower()
+            if not stem.endswith(".stl"):
+                continue
+            mover = np.eye(4)
+            if "_cara" in stem:
+                k = int(stem.split("_cara")[1][0]) - 1
+                a = np.pi / 2 * k  # la cara tiene el lado de afuera en y=0: al frente (-Y) y luego alrededor de Z
+                giro = np.array([[np.cos(a), -np.sin(a), 0, 0], [np.sin(a), np.cos(a), 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
+                mover[:3, 3] = (-L / 2, -L / 2, z_caras)
+                out.append(PiezaVista(n, giro @ mover))
+            elif "_tapa" in stem:
+                mover[2, 3] = z_caras + L - m["ranura"]
+                out.append(PiezaVista(n, mover))
+            else:
+                out.append(PiezaVista(n))
+        return out
 
 LEEME = """Cubo de 4 fotos ({medidas})
 
