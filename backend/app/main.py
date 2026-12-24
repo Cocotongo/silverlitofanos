@@ -8,7 +8,10 @@ Ejecutar:  uvicorn app.main:app --reload   (desde la carpeta backend)
 - app/acceso/: cuentas (usuario + contraseña) y sesiones; `python -m app.acceso` las administra.
 - app/nucleo/: partidas (cada producto de una orden), sus archivos y la base de datos.
 - app/lineas/: un modulo por linea de producto (que datos pide, que genera, sus pasos).
+- app/redes/: publicar y programar en Facebook e Instagram, textos con IA y asistente para clientes.
 """
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -16,6 +19,7 @@ from .acceso import api as acceso
 from .diseno import api as diseno
 from .lineas import LINEAS
 from .produccion import api as taller
+from .redes import api as redes
 from .nucleo import partidas
 from .nucleo.db import engine
 from .nucleo.migracion import iniciar
@@ -33,7 +37,11 @@ app.include_router(ventas.router)
 app.include_router(partidas.router)
 app.include_router(diseno.router)
 app.include_router(taller.router)
+app.include_router(redes.router)
 app.include_router(version_router)
 for l in LINEAS.values():
     if l.router:
         app.include_router(l.router)
+
+if os.environ.get("SILVER_REDES_TRABAJADOR", "1") != "0":
+    redes.iniciar_trabajador()  # publica a su hora lo programado en Instagram e historias

@@ -62,6 +62,21 @@ export const routes: Routes = [
         loadComponent: () => import('./taller/cola').then((m) => m.ColaImpresion),
       },
       {
+        path: 'redes',
+        title: 'Redes · Publicar',
+        loadComponent: () => import('./redes/publicar').then((m) => m.PublicarRedes),
+      },
+      {
+        path: 'redes/responder',
+        title: 'Redes · Responder clientes',
+        loadComponent: () => import('./redes/responder').then((m) => m.ResponderClientes),
+      },
+      {
+        path: 'redes/conectar',
+        title: 'Redes · Conexión con Meta',
+        loadComponent: () => import('./redes/conectar').then((m) => m.ConectarMeta),
+      },
+      {
         path: 'taller/impresoras',
         title: 'Impresoras',
         loadComponent: () => import('./taller/impresoras').then((m) => m.Impresoras),

@@ -60,6 +60,10 @@ import { Partida, PartidaCambios, PartidasService, mensajeError } from './partid
             @if (!conDiseno() && whatsapp(); as w) {
               <a class="boton verde" [href]="w" target="_blank" rel="noopener">WhatsApp</a>
             }
+            @if (p.generado) {
+              <a class="boton secundario" routerLink="/redes" [queryParams]="{ partida: p.id }"
+                title="Lleva la vista previa y las fotos de ángulos a Redes para publicarlas">Publicar en redes</a>
+            }
           </div>
           @if (p.generado && ui().resumen(p); as r) {
             <p class="nota">{{ r }}</p>
