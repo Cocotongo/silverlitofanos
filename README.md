@@ -53,6 +53,19 @@ Protecciones del sitio público:
 - **Cola de impresión**: una columna por impresora con lo que imprime, lo que sigue (por fecha de entrega) y las horas de cama pendientes. Una impresora no puede tener dos impresiones en curso; el trabajo se puede pasar a otra impresora mientras no haya empezado.
 - **Impresoras**: medidas de cama, multicolor y gramos por hora (con eso se estiman las horas). Vienen la Ender-3 V3 KE y la Bambu Lab P2S Combo; ajusta los g/h a tus perfiles reales.
 
+## Redes (`backend/app/redes/`)
+La misma sección de redes que CutterIA («Promocionar»), adaptada a Silver: menú **Redes**, con tres pestañas.
+
+- **Publicar en FB/IG**: publica ya o programa un post en la página de Facebook «Silver 3D Print» y en Instagram @silverprints3d. Fotos (hasta 10, carrusel), un video (sale como reel), una imagen distinta por red (cuadrada → Instagram, vertical → Facebook) e historias. Facebook lo programa Meta (de 10 minutos a 29 días); Instagram y las historias no se pueden programar desde fuera, así que el backend las guarda y las manda a su hora (corre solo en el servidor).
+  - **Sin ligas en el texto** (les bajan el alcance): si las trae sale en rojo y no deja publicar; «🧹 Quitar ligas» las limpia. La liga puede ir en un **comentario de la página** (por ejemplo tu WhatsApp `https://wa.me/52…`): Silver lo pone en cuanto sale el post y agrega «👇 Liga en el primer comentario».
+  - **✨ Redactar con IA**: escribe la idea y elige la línea; Claude ve las fotos y deja el texto de Facebook y el de Instagram con la voz de la marca.
+  - Desde un producto, **Publicar en redes** lleva su vista previa y las 4 fotos de ángulos de la versión aprobada. Si se ve la foto o el nombre del cliente, pídele permiso antes.
+  - Abajo está el historial: estado de cada red, liga para verla, **Cancelar** (en Facebook la borra de Meta) y **Reintentar**.
+- **Responder clientes**: pega el mensaje (y la foto) que te mandaron por WhatsApp, Messenger o Instagram y Claude redacta la respuesta con los productos y precios de cada línea y los «datos del taller» (entregas, tiempos, promociones) que editas ahí mismo. Avisa cuando conviene que contestes tú. No escribe en los chats.
+- **Conexión con Meta**: la guía para conectar la página y el Instagram (una sola vez). Puedes reusar la app de Meta de CutterIA. El token de la página (no caduca) se guarda en `datos/redes/meta.json`; la clave secreta no se guarda.
+
+La IA necesita `ANTHROPIC_API_KEY` (en el servidor, en el `.env` junto a `docker-compose.yml`; `SILVER_IA_MODELO` cambia el modelo, por omisión `claude-opus-5-6`). Sin ella, las dos pantallas arman el pedido para pegarlo en Claude. Todo lo de redes vive en `datos/redes/` y va detrás del inicio de sesión; la liga pública (Funnel) no lo deja pasar.
+
 ## Base de datos
 - Migraciones con **Alembic** en `backend/migraciones/`; la app las corre sola al arrancar. Para un cambio de tablas: `cd backend && alembic revision --autogenerate -m "qué cambia"`.
 - En el servidor, la primera vez que arranca con PostgreSQL vacío copia `datos/pedidos.db` (SQLite de antes) y la deja renombrada como respaldo. Los pedidos anteriores quedan como órdenes con una partida y el anticipo como pago.

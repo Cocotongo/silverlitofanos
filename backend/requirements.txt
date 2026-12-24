@@ -13,3 +13,5 @@ alembic>=1.13
 psycopg[binary]>=3.2
 segno>=1.6
 reportlab>=4.0
+requests>=2.31
+anthropic>=2.25
