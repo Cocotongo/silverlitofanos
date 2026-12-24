@@ -129,9 +129,14 @@ def construir(d: dict, p) -> list[dict]:
         reborde = hueco.buffer(-juego).difference(hueco.buffer(-(juego + 1.2)))
         tapa = g._prisma(forma, 0, p.perf_tapa) + g._prisma(reborde, p.perf_tapa, p.perf_tapa + 3)
         huecos_tapa = [g._prisma(g._colgador(hueco.buffer(-(juego + 1.5)), p), -1, p.perf_tapa + 0.01)]
+        pinza = Polygon()
         if t.get("cable"):
-            huecos_tapa.append(g._prisma(g._cable(hueco, caja, p), -1, p.perf_tapa + 0.01))
+            salida_cable = g._cable(hueco, caja, p)
+            huecos_tapa.append(g._prisma(salida_cable, -1, p.perf_tapa + 0.01))
+            pinza = g._pinza(hueco.buffer(-(juego + 1.2)).intersection(caja), salida_cable, p)
         tapa = tapa - Manifold.batch_boolean([h for h in huecos_tapa if not h.is_empty()], OpType.Add)
+        if not pinza.is_empty:
+            tapa = tapa + g._prisma(pinza, p.perf_tapa - 0.01, p.perf_tapa + p.pinza_alto)
         # `frente` se armo con el frente en z=0 mirando hacia abajo: para imprimir se refleja en Y
         # (asi, al voltearlo, la letra se lee derecha); `montado` es como queda puesta sobre la tapa
         salida.append({"n": i, "carcasa": frente.mirror([0, 1, 0]), "cubierta": tapa, "contorno": forma,
