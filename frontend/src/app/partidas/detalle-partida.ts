@@ -14,11 +14,12 @@ import { StandCampos } from '../lineas/stand/stand';
 import { urlWhatsapp } from '../ventas/ventas.service';
 import { TallerService } from '../taller/taller.service';
 import { Partida, PartidaCambios, PartidasService, mensajeError } from './partidas.service';
+import { RevisionPiezas } from './revision-piezas';
 
 @Component({
   selector: 'app-detalle-partida',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, LitofanoVista, LitofanoCampos, LetreroVista, LetreroCampos, LunaCampos, LunaParedCampos, CuboCampos, CuboVista, PanelVersiones, StandCampos],
+  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, LitofanoVista, LitofanoCampos, LetreroVista, LetreroCampos, LunaCampos, LunaParedCampos, CuboCampos, CuboVista, PanelVersiones, RevisionPiezas, StandCampos],
   template: `
     @if (pedido(); as p) {
       <a [routerLink]="['/ordenes', p.orden_id]">← {{ p.folio }} · {{ p.cliente }}</a>
@@ -68,6 +69,7 @@ import { Partida, PartidaCambios, PartidasService, mensajeError } from './partid
           @if (p.generado && ui().resumen(p); as r) {
             <p class="nota">{{ r }}</p>
           }
+          @if (p.generado) { <app-revision-piezas [partida]="p" [version]="version()" /> }
           @if (error()) { <p class="error">{{ error() }}</p> }
           @if (conDiseno()) { <app-panel-versiones [partida]="p" (cambio)="recargar($event)" /> }
         </div>

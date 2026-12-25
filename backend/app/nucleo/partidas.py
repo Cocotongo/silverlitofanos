@@ -11,8 +11,9 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ValidationError
 from sqlmodel import Session, col, select
 
-from ..diseno import servicio as diseno
+from ..diseno import revision, servicio as diseno
 from ..produccion import servicio as taller
+from ..produccion.modelos import Impresora
 from ..lineas import LINEAS, linea
 from ..ventas import dominio, servicio
 from .db import ARCHIVOS, sesion
@@ -241,12 +242,31 @@ def borrar(partida_id: int, s: Session = Depends(sesion)):
 @router.post("/partidas/{partida_id}/generar", response_model=PartidaLeer)
 async def generar(partida_id: int, s: Session = Depends(sesion)):
     p = obtener(s, partida_id)
-    p.resumen = await run_in_threadpool(linea(p.linea).generar, p, carpeta(p))
+    l = linea(p.linea)
+    resumen = await run_in_threadpool(l.generar, p, carpeta(p))
+    # semaforo de riesgo de impresion de las piezas del ZIP (si falla, queda gris y la generacion sigue)
+    if (carpeta(p) / l.descarga).is_file() and l.descarga.endswith(".zip"):
+        resumen = {**resumen, "revision": await run_in_threadpool(revision.intentar, carpeta(p) / l.descarga,
+                                                                  camas_activas(s), carpeta(p))}
+    p.resumen = resumen
     p.generado = True
     s.add(p)
     s.commit()
     s.refresh(p)
     return leer(s, p)
+
+
+def camas_activas(s: Session) -> list[tuple]:
+    """(nombre, x, y, z) de las impresoras activas; sin impresoras dadas de alta, la KE."""
+    return [(i.nombre, i.cama_x, i.cama_y, i.cama_z) for i in s.exec(select(Impresora).where(Impresora.activa))]
+
+
+@router.get("/partidas/{partida_id}/revision/{nombre}")
+def imagen_revision(partida_id: int, nombre: str, s: Session = Depends(sesion)):
+    """Imagen con las zonas de riesgo de una pieza (solo existe si la pieza tiene avisos)."""
+    if "/" in nombre or "\\" in nombre or nombre.startswith("."):
+        raise HTTPException(404, "Archivo no disponible")
+    return servir(obtener(s, partida_id), f"{revision.CARPETA}/{nombre}")
 
 
 def servir(p: Partida, nombre: str, descarga: Optional[str] = None):
