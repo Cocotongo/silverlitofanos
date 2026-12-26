@@ -11,8 +11,9 @@ from sqlmodel import Field, Session, SQLModel, select
 
 from ...nucleo.db import ARCHIVOS, engine, sesion
 from ...nucleo.modelos import Fase, Partida
-from ..base import DE_PIE, Linea, Paso, PiezaVista
+from ..base import DE_PIE, Colgador, Linea, Paso, PiezaVista, Uso
 from . import colgador, generador, logo, peana
+from .peana import REBAJE
 from .generador import Perfil
 
 
@@ -125,6 +126,10 @@ class PerfilLedDatos(SQLModel):
     peana_interruptor: Optional[float] = PField(default=None, gt=0)
     pila_wh: Optional[float] = PField(default=None, gt=0)
     tira_w_m: Optional[float] = PField(default=None, gt=0)
+
+
+TIRA_G_M = 25.0  # g por metro de tira LED con su cubierta de silicon (supuesto conservador)
+CABLE_G = 30.0   # cable, conectores y fuente que cuelgan del letrero
 
 
 class ConfigLetrero(BaseModel):
@@ -400,6 +405,28 @@ class Letrero(Linea):
     def piezas_vista(self, partida: Partida, carpeta: Path, nombres: list[str]) -> list[PiezaVista]:
         # el montaje esta acostado, con la cara hacia +Z: el cliente lo ve de pie
         return [PiezaVista(p.nombre, DE_PIE) for p in super().piezas_vista(partida, carpeta, nombres)]
+
+    def uso(self, partida: Partida, resumen: dict) -> Uso:
+        """De pie en su peana, o colgado de 2 tornillos por los ojos de cerradura."""
+        c = ConfigLetrero(**partida.config)
+        with Session(engine) as s:
+            p = perfil_de(s, c.perfil_id).medidas()
+        tira = float(resumen.get("tira_m") or 0)
+        peso = float(resumen.get("gramos") or 0) + TIRA_G_M * tira + CABLE_G
+        supuestos = [f"Peso: piezas + tira LED ({TIRA_G_M:g} g/m) + {CABLE_G:g} g de cable y conectores"]
+        if c.base in ("peana", "pila"):
+            return Uso("mesa", peso, supuestos=tuple(supuestos))
+        cabeza = p.colgador_diam - 1
+        if c.base == "caja":
+            ojo = Colgador("Ojos de la caja de la pila", 2, REBAJE, 5.0, 8.5)
+        elif c.estilo in ("retro", "doble"):
+            return Uso("pared", peso, supuestos=tuple(supuestos + [
+                "Este estilo se fija con pernos o cinta en sus postes: no se revisa el colgado"]))
+        else:
+            grosor = p.perf_tapa if c.estilo == "perforado" else p.base
+            ojo = Colgador("Ojos de cerradura", 2, grosor, p.colgador_diam / 2, cabeza)
+        supuestos.append(f"Cuelga de 2 tornillos con cabeza de {ojo.cabeza:g} mm")
+        return Uso("pared", peso, (ojo,), tuple(supuestos))
 
     def generar(self, pedido: Partida, carpeta: Path) -> dict:
         c = ConfigLetrero(**pedido.config)

@@ -7,7 +7,7 @@ import numpy as np
 from pydantic import BaseModel, Field
 
 from ...nucleo.modelos import Fase, Partida
-from ..base import Archivo, Linea, Paso, PiezaVista
+from ..base import Archivo, Linea, Paso, PiezaVista, Uso
 from . import generador
 
 
@@ -69,6 +69,9 @@ class Cubo(Linea):
             z.writestr("LEEME.txt", LEEME.format(**r, material=c.material.value.upper()))
         piezas.rmdir()
         return r
+
+    def uso(self, partida: Partida, resumen: dict) -> Uso:
+        return Uso("mesa", float(resumen.get("gramos") or 0) + float(resumen.get("gramos_base_tapa") or 0) or None)
 
     def piezas_vista(self, partida: Partida, carpeta: Path, nombres: list[str]) -> list[PiezaVista]:
         """El cubo armado: base, las 4 caras en su ranura (cara1 al frente, las demas girando) y la tapa."""

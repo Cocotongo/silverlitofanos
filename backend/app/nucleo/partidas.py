@@ -247,7 +247,7 @@ async def generar(partida_id: int, s: Session = Depends(sesion)):
     # semaforo de riesgo de impresion de las piezas del ZIP (si falla, queda gris y la generacion sigue)
     if (carpeta(p) / l.descarga).is_file() and l.descarga.endswith(".zip"):
         resumen = {**resumen, "revision": await run_in_threadpool(revision.intentar, carpeta(p) / l.descarga,
-                                                                  camas_activas(s), carpeta(p))}
+                                                                  camas_activas(s), carpeta(p), l, p, resumen)}
     p.resumen = resumen
     p.generado = True
     s.add(p)

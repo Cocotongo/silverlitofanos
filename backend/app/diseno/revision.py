@@ -6,12 +6,16 @@ Revisa cada STL del ZIP de produccion tal como se va a imprimir (Z hacia arriba,
 2. Malla: que este cerrada, sin pedazos diminutos sueltos y sin piezas flotando sobre la cama.
 3. Paredes: cortes horizontales cada milimetro; donde una pared mide menos de dos lineas de boquilla el slicer
    la imprime mal o la borra.
-4. Voladizos y puentes: caras que miran hacia abajo a mas de 45 grados y que no estan en la cama. Se agrupan en
-   zonas y solo cuentan las zonas anchas (los detalles chicos del relieve salen bien).
+4. Voladizos y puentes: caras que miran hacia abajo a mas de 45 grados y que no estan en la cama. Solo informan
+   donde van soportes (Ruben imprime con soportes): no cambian el semaforo.
 
-Rojo = casi seguro sale mal. Amarillo = puede salir mal: revisarlo en el slicer o imprimir una prueba.
-Verde = no se encontro nada. Ningun calculo garantiza que la pieza aguante: la pegada entre capas depende de la
-temperatura, la humedad del filamento y el slicer.
+Y del producto armado, segun como se usa (Linea.uso):
+5. Estabilidad (se para en la mesa): cuantos grados se inclina antes de voltearse y con cuanto empujon.
+6. Colgadores (cuelga de la pared): esfuerzo en el labio de cada ojo de cerradura con el peso del producto.
+
+Rojo = casi seguro falla en uso. Amarillo = puede fallar: revisarlo o probarlo. Verde = no se encontro nada.
+Ningun calculo garantiza que la pieza aguante: la pegada entre capas depende de la temperatura, la humedad del
+filamento y el slicer.
 
 Las piezas con avisos llevan una imagen (revision/<pieza>.png) con las zonas pintadas, vista desde arriba y desde
 abajo.
@@ -22,7 +26,7 @@ import logging
 import re
 import shutil
 import zipfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Optional
 
@@ -44,7 +48,7 @@ CARPETA = "revision"
 NIVELES = ("verde", "amarillo", "rojo")
 CAMA_DEFECTO = ("Ender-3 V3 KE", 220.0, 220.0, 240.0)
 
-GRIS, AMARILLO, ROJO = (205, 205, 205), (245, 175, 0), (220, 40, 40)
+GRIS, AMARILLO, ROJO, AZUL = (205, 205, 205), (245, 175, 0), (220, 40, 40), (70, 130, 220)
 
 
 @dataclass(frozen=True)
@@ -62,7 +66,7 @@ class Limites:
     paso_corte: float = 1.0         # mm entre cortes horizontales
     zona_min: float = 0.3           # mm2: zonas delgadas mas chicas son redondeo de esquinas
     largo_pared: float = 3.0        # mm: una zona delgada mas corta es la punta de una cuna, no una pared
-    cortes_pared: int = 3           # cortes seguidos (~3 mm de alto) para contar como pared y no como cresta de relieve
+    cortes_pared: int = 4           # cortes seguidos (~4 mm de alto) para contar como pared y no como cresta de relieve
 
 
 LIMITES = Limites()
@@ -302,26 +306,22 @@ def voladizos(tri: np.ndarray, caras: np.ndarray, lim: Limites) -> list[dict]:
 
 
 def revisar_voladizos(zonas: list[dict], lim: Limites) -> list[dict]:
-    avisos = []
+    """Solo informan donde van soportes al imprimir: no cambian el semaforo (se revisa el uso, no la impresion)."""
+    if not zonas:
+        return []
+    partes = []
     puentes = [z for z in zonas if z["tipo"] == "puente"]
+    planos = [z for z in zonas if z["tipo"] == "plano"]
     incl = [z for z in zonas if z["tipo"] == "voladizo"]
     if puentes:
         p = max(puentes, key=lambda z: z["ancho"])
-        avisos.append(_aviso("amarillo", "puente", f"Techo plano sin apoyo de {p['ancho']:.0f} mm de claro a "
-                             f"{p['z']:.0f} mm de altura (más de {lim.puente_max:g} mm se puede caer): ponle soportes "
-                             "o imprime una prueba"))
-    planos = [z for z in zonas if z["tipo"] == "plano"]
+        partes.append(f"techo de {p['ancho']:.0f} mm de claro a {p['z']:.0f} mm de altura")
     if planos:
         p = max(planos, key=lambda z: z["ancho"])
-        avisos.append(_aviso("amarillo", "plano", f"Techo plano que sale {p['ancho']:.0f} mm en el aire a "
-                             f"{p['z']:.0f} mm de altura (más de {lim.salida_plana:g} mm se cae): necesita soportes "
-                             "o imprimirla en otra posición"))
+        partes.append(f"techo que sale {p['ancho']:.0f} mm en el aire a {p['z']:.0f} mm de altura")
     if incl:
-        area = sum(z["area"] for z in incl)
-        avisos.append(_aviso("amarillo", "voladizo", f"{len(incl)} zona{'s' if len(incl) > 1 else ''} cuelga"
-                             f"{'n' if len(incl) > 1 else ''} a más de {lim.angulo:g}° ({area / 100:.1f} cm²): "
-                             "puede salir con rebabas; revisa si necesita soportes"))
-    return avisos
+        partes.append(f"{sum(z['area'] for z in incl) / 100:.1f} cm² inclinados a más de {lim.angulo:g}°")
+    return [_aviso("info", "soportes", "Al imprimir lleva soportes (en azul en la imagen): " + "; ".join(partes))]
 
 
 # --- pieza completa --------------------------------------------------------------------------------------------
@@ -342,13 +342,14 @@ def _caras_cerca(tri: np.ndarray, zonas_pared: list, holgura: float) -> np.ndarr
     return np.where(marca)[0]
 
 
-def _imagen(nombre: str, tri: np.ndarray, rojas: np.ndarray, amarillas: np.ndarray, sueltos: list[np.ndarray],
-            destino: Path, abrir: bool = False) -> None:
+def _imagen(nombre: str, tri: np.ndarray, rojas: np.ndarray, amarillas: np.ndarray, azules: np.ndarray,
+            sueltos: list[np.ndarray], destino: Path, abrir: bool = False) -> None:
     """Dos vistas con las caras de riesgo pintadas: desde arriba y desde abajo. Con abrir, la de abajo va sin la cara
     que toca la cama, para que se vean los techos de adentro."""
     amarillas = np.setdiff1d(amarillas, rojas)
+    azules = np.setdiff1d(azules, np.concatenate([rojas, amarillas]))
     usadas = np.zeros(len(tri), bool)
-    usadas[rojas] = usadas[amarillas] = True
+    usadas[rojas] = usadas[amarillas] = usadas[azules] = True
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     en_cama = (tri[:, :, 2].max(1) <= tri[:, :, 2].min() + 1e-3) & (n[:, 2] < 0) & abrir
     color = []
@@ -357,6 +358,8 @@ def _imagen(nombre: str, tri: np.ndarray, rojas: np.ndarray, amarillas: np.ndarr
         color.append(Pieza(nombre, np.concatenate(roja).astype(np.float32), ROJO))
     if len(amarillas):
         color.append(Pieza(nombre, tri[amarillas], AMARILLO))
+    if len(azules):
+        color.append(Pieza(nombre, tri[azules], AZUL))
     lienzo = Image.new("RGB", (1280, 480))
     for i, (gris, elevacion) in enumerate(((~usadas, 30), (~usadas & ~en_cama, -35))):
         datos = [(p.color, v, f) for p, v, f in simplificar([Pieza(nombre, tri[gris], GRIS), *color], maximo=60_000)
@@ -382,26 +385,143 @@ def revisar_pieza(nombre: str, tri: np.ndarray, camas: list[tuple], lim: Limites
         zonas_pared = paredes_delgadas(m, lim)
         avisos += revisar_paredes(zonas_pared, lim)
         zonas_vol = voladizos(tri, caras, lim)
-        av_vol = revisar_voladizos(zonas_vol, lim)
-        if av_vol:
-            # de cabeza (girada 180 grados en X) tal vez no cuelga: lo decimos en vez de alarmar
-            if not voladizos(tri * np.array([1, -1, -1], dtype=tri.dtype), caras, lim):
-                av_vol = [_aviso("info", "orientacion", "Imprímela volteada (de cabeza): así no tiene voladizos ni "
-                                                        "puentes largos")]
-                zonas_vol = []
-        avisos += av_vol
+        avisos += revisar_voladizos(zonas_vol, lim)
     r = {"nombre": nombre, "medidas_mm": [round(float(x), 1) for x in medidas], "avisos": avisos,
          "semaforo": _nivel(avisos)}
     if imagen is not None and (zonas_pared or zonas_vol or sueltos):
         rojas = _caras_cerca(tri, [z for z in zonas_pared if z[1] < lim.pared_roja], lim.paso_corte / 2)
-        amarillas = np.concatenate([_caras_cerca(tri, [z for z in zonas_pared if z[1] >= lim.pared_roja],
-                                                 lim.paso_corte / 2), *[z["caras"] for z in zonas_vol]])
+        amarillas = _caras_cerca(tri, [z for z in zonas_pared if z[1] >= lim.pared_roja], lim.paso_corte / 2)
+        azules = np.concatenate([np.zeros(0, np.int64), *[z["caras"] for z in zonas_vol]]).astype(np.int64)
         try:
-            _imagen(nombre, tri, rojas, amarillas.astype(np.int64), sueltos, imagen, abrir=bool(zonas_vol))
+            _imagen(nombre, tri, rojas, amarillas, azules, sueltos, imagen, abrir=bool(zonas_vol))
             r["imagen"] = imagen.name
         except Exception:  # noqa: BLE001 - la imagen es un extra
             log.exception("No se pudo dibujar la revision de %s", nombre)
     return r
+
+
+# --- uso: el producto armado ----------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class LimitesUso:
+    densidad: float = 1.24          # g/cm3 (PLA), solo si la linea no da el peso
+    angulo_rojo: float = 10.0       # grados que aguanta inclinado antes de voltearse
+    angulo_amarillo: float = 15.0
+    empujon_min: float = 20.0       # g en la orilla de arriba: con menos, un toque lo voltea
+    contacto: float = 0.5           # mm sobre el piso que cuentan como apoyo
+    rotura_xy: float = 40.0         # MPa: PLA impreso, esfuerzo a lo largo de las capas (conservador)
+    factor_rojo: float = 2.0        # factor de seguridad minimo
+    factor_amarillo: float = 4.0    # por jalones, golpes y fatiga
+
+
+LIMITES_USO = LimitesUso()
+G = 9.81
+
+
+def centro_de_masa(piezas: list[np.ndarray]) -> tuple[np.ndarray, float]:
+    """Centro de masa (mm) y volumen (mm3) de solidos cerrados, con densidad pareja."""
+    vol, mom = 0.0, np.zeros(3)
+    for tri in piezas:
+        t = tri.astype(np.float64)
+        v = np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2])) / 6
+        vol += v.sum()
+        mom += (v[:, None] * t.sum(1) / 4).sum(0)
+    return (mom / vol if vol else np.zeros(3)), float(vol)
+
+
+def estabilidad(piezas: list[np.ndarray], peso_g: Optional[float], lim: LimitesUso = LIMITES_USO) -> dict:
+    """Cuanto se inclina el producto armado antes de voltearse (angulo de vuelco) y con cuanto empujon arriba.
+
+    angulo = atan(d / h): d = distancia del centro de masa a la orilla mas cercana del apoyo (en planta),
+    h = altura del centro de masa. Empujon arriba para voltearlo = peso * d / alto total.
+    """
+    cm, vol = centro_de_masa(piezas)
+    tri = np.concatenate(piezas).astype(np.float64)
+    z1 = float(tri[:, :, 2].max())
+    # el piso: el nivel mas bajo con caras planas hacia abajo de buen tamano (las orejas de brim o puntas
+    # que se cortan al terminar no cuentan)
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    area = np.linalg.norm(n, axis=1) / 2
+    abajo = n[:, 2] < -0.95 * 2 * area
+    nivel = np.round(tri[:, :, 2].mean(1) / lim.contacto)
+    niveles = {k: float(area[abajo & (nivel == k)].sum()) for k in np.unique(nivel[abajo])}
+    if not niveles:
+        return {"angulo": 0.0, "empujon_g": 0, "peso_g": round(peso_g or 0), "altura_cm_mm": 0.0, "margen_mm": 0.0}
+    piso = min(k for k, a in niveles.items() if a >= 0.2 * max(niveles.values()))
+    en_piso = abajo & (nivel == piso)
+    z0 = float(tri[en_piso][:, :, 2].mean())
+    apoyo = shapely.MultiPoint(tri[en_piso][:, :, :2].reshape(-1, 2)).convex_hull
+    punto = shapely.Point(float(cm[0]), float(cm[1]))
+    d = float(apoyo.exterior.distance(punto)) if apoyo.geom_type == "Polygon" else 0.0
+    if apoyo.geom_type != "Polygon" or not apoyo.contains(punto):
+        d = -d
+    h = max(float(cm[2]) - z0, 1e-6)
+    angulo = float(np.degrees(np.arctan2(d, h)))
+    peso = peso_g or vol / 1000 * lim.densidad
+    empujon = max(peso * d / max(z1 - z0, 1e-6), 0.0)
+    return {"angulo": round(angulo, 1), "empujon_g": round(empujon), "peso_g": round(peso),
+            "altura_cm_mm": round(h, 1), "margen_mm": round(d, 1)}
+
+
+def revisar_estabilidad(e: dict, lim: LimitesUso = LIMITES_USO) -> list[dict]:
+    if e["angulo"] <= 0:
+        return [_aviso("rojo", "estabilidad", "Armado no se sostiene solo: el centro de masa queda fuera de su apoyo")]
+    texto = (f"Se voltea si lo inclinas {e['angulo']:.0f}° o con un empujón de unos {e['empujon_g']} g en la orilla "
+             f"de arriba (pesa ≈ {e['peso_g']} g)")
+    if e["angulo"] < lim.angulo_rojo:
+        return [_aviso("rojo", "estabilidad", f"{texto}: se cae fácil; ensancha o haz más pesada la base")]
+    if e["angulo"] < lim.angulo_amarillo:
+        return [_aviso("amarillo", "estabilidad", f"{texto}: algo inestable; conviene más base o peso abajo")]
+    if e["empujon_g"] < lim.empujon_min:
+        return [_aviso("amarillo", "estabilidad", f"{texto}: un toque arriba lo tira; ponle patitas de hule o "
+                                                  "más peso en la base")]
+    return [_aviso("verde", "estabilidad", texto)]
+
+
+def esfuerzo_ojo(peso_g: float, cantidad: int, grosor: float, ranura: float, cabeza: float) -> float:
+    """MPa en el labio de un ojo de cerradura: dos repisas (una a cada lado de la ranura) que cargan la cabeza
+    del tornillo, como vigas en voladizo. sigma = 6 * (F/2) * L / (b * t^2), con F = peso / tornillos,
+    L = (cabeza - ranura) / 2 (lo que sale la repisa), b = cabeza (ancho que carga) y t = grosor del labio."""
+    f = peso_g / 1000 * G / max(cantidad, 1)
+    largo = max((cabeza - ranura) / 2, 0.5)
+    return 6 * (f / 2) * largo / (cabeza * grosor ** 2)
+
+
+def revisar_colgador(c, peso_g: float, lim: LimitesUso = LIMITES_USO) -> list[dict]:
+    if c.cabeza <= c.ranura:
+        return [_aviso("rojo", "colgador", f"{c.nombre}: la ranura ({c.ranura:g} mm) es tan ancha como la cabeza del "
+                                          f"tornillo ({c.cabeza:g} mm): se zafa")]
+    sigma = esfuerzo_ojo(peso_g, c.cantidad, c.grosor, c.ranura, c.cabeza)
+    factor = lim.rotura_xy / sigma if sigma > 0 else float("inf")
+    texto = (f"{c.nombre}: labio de {c.grosor:g} mm carga {peso_g / max(c.cantidad, 1):.0f} g por tornillo "
+             f"→ {sigma:.1f} MPa, aguanta {min(factor, 99):.0f} veces el peso")
+    if factor < lim.factor_rojo:
+        return [_aviso("rojo", "colgador", f"{texto}: se puede romper; engruesa el labio o usa más tornillos")]
+    if factor < lim.factor_amarillo:
+        return [_aviso("amarillo", "colgador", f"{texto}: justo; con un jalón o golpe puede tronar")]
+    return [_aviso("verde", "colgador", texto)]
+
+
+def revisar_uso(ruta_zip: Path, seleccion: list, uso, lim: LimitesUso = LIMITES_USO) -> dict:
+    """Revision del producto armado segun Linea.uso(). seleccion = Linea.piezas_vista() (ya armadas)."""
+    from .vista3d import piezas_del_zip
+    avisos = []
+    datos: dict = {"apoyo": uso.apoyo, "supuestos": list(uso.supuestos)}
+    if uso.apoyo == "mesa" and seleccion:
+        # sin partir por colores (cambio de filamento): para el centro de masa cada pieza debe ir cerrada
+        piezas = [p.tri for p in piezas_del_zip(ruta_zip, [replace(pv, arriba=None) for pv in seleccion])]
+        if piezas:
+            e = estabilidad(piezas, uso.peso_g, lim)
+            datos["estabilidad"] = e
+            avisos += revisar_estabilidad(e, lim)
+            if not uso.peso_g:
+                datos["supuestos"].append(f"Peso estimado con PLA sólido ({lim.densidad:g} g/cm³)")
+    if uso.apoyo == "pared" and uso.peso_g:
+        for c in uso.colgadores:
+            avisos += revisar_colgador(c, uso.peso_g, lim)
+    datos["avisos"] = avisos
+    datos["semaforo"] = _nivel(avisos)
+    return datos
 
 
 # --- ZIP completo ----------------------------------------------------------------------------------------------
@@ -433,10 +553,26 @@ def revisar_zip(ruta_zip: Path, camas: Optional[list[tuple]] = None, carpeta: Op
             "camas": [c[0] for c in camas], "limites": asdict(lim)}
 
 
-def intentar(ruta_zip: Path, camas: Optional[list[tuple]] = None, carpeta: Optional[Path] = None) -> dict:
-    """Como revisar_zip, pero un fallo no detiene la generacion: el semaforo queda gris."""
+def intentar(ruta_zip: Path, camas: Optional[list[tuple]] = None, carpeta: Optional[Path] = None,
+             linea=None, partida=None, resumen: Optional[dict] = None) -> dict:
+    """revisar_zip y, con la linea y la partida, la revision de uso del producto armado. Un fallo no detiene la
+    generacion: lo que no se pudo revisar queda gris."""
     try:
-        return revisar_zip(ruta_zip, camas, carpeta)
+        r = revisar_zip(ruta_zip, camas, carpeta)
     except Exception as e:  # noqa: BLE001
         log.exception("No se pudo revisar %s", ruta_zip)
-        return {"semaforo": "gris", "piezas": [], "error": f"No se pudo revisar: {e}"}
+        r = {"semaforo": "gris", "piezas": [], "error": f"No se pudo revisar: {e}"}
+    if linea is None or partida is None:
+        return r
+    try:
+        uso = linea.uso(partida, resumen or {})
+        if uso.apoyo:
+            with zipfile.ZipFile(ruta_zip) as z:
+                nombres = z.namelist()
+            r["uso"] = revisar_uso(ruta_zip, linea.piezas_vista(partida, ruta_zip.parent, nombres), uso)
+    except Exception as e:  # noqa: BLE001
+        log.exception("No se pudo revisar el uso de %s", ruta_zip)
+        r["uso"] = {"semaforo": "gris", "avisos": [], "error": f"No se pudo revisar el uso: {e}"}
+    if "uso" in r and r["semaforo"] != "gris" and r["uso"]["semaforo"] != "gris":
+        r["semaforo"] = _nivel([{"nivel": r["semaforo"]}, {"nivel": r["uso"]["semaforo"]}])
+    return r

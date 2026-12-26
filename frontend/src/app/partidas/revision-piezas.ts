@@ -16,17 +16,26 @@ interface PiezaRevisada {
   imagen?: string;
 }
 
+interface RevisionUso {
+  semaforo: 'verde' | 'amarillo' | 'rojo' | 'gris';
+  apoyo?: 'mesa' | 'pared';
+  avisos: Aviso[];
+  supuestos?: string[];
+  error?: string;
+}
+
 interface Revision {
   semaforo: 'verde' | 'amarillo' | 'rojo' | 'gris';
   piezas: PiezaRevisada[];
+  uso?: RevisionUso;
   camas?: string[];
   error?: string;
 }
 
 const TITULOS: Record<Revision['semaforo'], string> = {
   verde: 'Sin riesgos encontrados',
-  amarillo: 'Revisar antes de imprimir',
-  rojo: 'Riesgo alto: corrige antes de imprimir',
+  amarillo: 'Revisar antes de producir',
+  rojo: 'Riesgo alto: corrige el diseño',
   gris: 'No se pudo revisar',
 };
 
@@ -39,10 +48,23 @@ const TITULOS: Record<Revision['semaforo'], string> = {
       <details class="revision {{ r.semaforo }}" [open]="r.semaforo === 'rojo'">
         <summary>
           <span class="foco"></span>
-          <b>Revisión de impresión:</b> {{ titulo() }}
+          <b>Revisión de resistencia:</b> {{ titulo() }}
           @if (conAvisos().length) { <span class="cuenta">· {{ conAvisos().length }} de {{ r.piezas.length }} piezas</span> }
         </summary>
         @if (r.error) { <p class="nota">{{ r.error }}</p> }
+        @if (r.uso; as u) {
+          <div class="pieza">
+            <div class="cabeza">
+              <span class="foco {{ u.semaforo }}"></span>
+              <b>{{ u.apoyo === 'mesa' ? 'De pie en la mesa' : 'Colgado en la pared' }}</b>
+            </div>
+            <ul>
+              @for (a of u.avisos; track a.texto) { <li class="{{ a.nivel }}">{{ a.texto }}</li> }
+              @if (u.error) { <li class="info">{{ u.error }}</li> }
+            </ul>
+            @if (u.supuestos?.length) { <p class="nota">Supuestos: {{ u.supuestos!.join(' · ') }}</p> }
+          </div>
+        }
         @for (p of conAvisos(); track p.nombre) {
           <div class="pieza">
             <div class="cabeza">
@@ -60,9 +82,10 @@ const TITULOS: Record<Revision['semaforo'], string> = {
           </div>
         }
         <p class="nota">
-          Revisa tamaño de cama{{ r.camas?.length ? ' (' + r.camas!.join(', ') + ')' : '' }}, malla cerrada,
-          paredes de al menos 2 líneas de boquilla y voladizos de más de 45°. Amarillo en la imagen = voladizo o pared
-          delgada; rojo = casi seguro sale mal. Es un aviso, no una garantía: las piezas clave conviene probarlas impresas.
+          Revisa el producto en uso: estabilidad si va de pie, labio de los ojos de cerradura con su peso si cuelga,
+          paredes de al menos 2 líneas de boquilla, malla cerrada y que quepa en la cama{{ r.camas?.length ? ' (' + r.camas!.join(', ') + ')' : '' }}.
+          En la imagen: amarillo o rojo = pared delgada o pedazo suelto; azul = lleva soportes al imprimir (no cuenta
+          en el semáforo). Es un aviso, no una garantía: la pegada entre capas varía, las piezas clave conviene probarlas.
         </p>
       </details>
     }
@@ -93,7 +116,7 @@ export class RevisionPiezas {
 
   revision = computed(() => (this.partida().resumen?.['revision'] as Revision | undefined) ?? null);
   titulo = computed(() => TITULOS[this.revision()?.semaforo ?? 'gris']);
-  conAvisos = computed(() => (this.revision()?.piezas ?? []).filter((p) => p.avisos.length));
+  conAvisos = computed(() => (this.revision()?.piezas ?? []).filter((p) => p.avisos.length || p.imagen));
 
   url(imagen: string) {
     return `/api/partidas/${this.partida().id}/revision/${encodeURIComponent(imagen)}?v=${this.version()}`;
