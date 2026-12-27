@@ -15,7 +15,7 @@ from PIL import Image
 from pydantic import BaseModel, Field, field_validator
 
 from ...nucleo.modelos import Fase, Partida
-from ..base import DE_PIE, Archivo, Linea, Paso, PiezaVista
+from ..base import DE_PIE, Archivo, Linea, Paso, PiezaVista, Uso
 from . import generador as g
 
 
@@ -175,6 +175,9 @@ class Stand(Linea):
             elif "_base_" in stem:
                 out.append(PiezaVista(n, None, relieve, (b.base_alto, texto)))
         return out
+
+    def uso(self, partida: Partida, resumen: dict) -> Uso:
+        return Uso("mesa", float(resumen.get("gramos") or 0) or None)
 
     def generar(self, pedido: Partida, carpeta: Path) -> dict:
         c = ConfigStand(**pedido.config)

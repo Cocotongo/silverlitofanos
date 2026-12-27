@@ -33,6 +33,10 @@ COLA = 7.0                 # lo que sobresale una cola de milano
 DENSIDAD = {"pla": 1.24, "petg": 1.27}
 
 
+RANURA_ANCHO = 4.5  # ojo de cerradura del marco: ranura por donde baja el tornillo
+CABEZA_ALTO = 3.5   # hueco para la cabeza del tornillo (lo que queda abajo es el labio que carga)
+
+
 def medidas(diametro=400.0, alto_relieve=5.0):
     R = diametro / 2.0
     m = {
@@ -202,6 +206,18 @@ def _cola_radial(r, ang, holgura=0.0):
     return _cola((r * np.cos(ang), r * np.sin(ang)), (-np.cos(ang), -np.sin(ang)), holgura)
 
 
+# cada cola de milano va en un cojin del ancho de la cabeza mas 2.3 mm de pared por lado: los aros y rayos del
+# marco (8 y 12 mm) son mas angostos que la cabeza (10 mm + holgura) y la hembra quedaba sin pared que la
+# detuviera, con pedacitos sueltos de 0.8 mm junto al cuello
+COJIN_MEDIO = 7.5          # del centro de la cola a la orilla del cojin (5.2 de media cabeza + 2.3 de pared)
+COJIN_LARGO = COLA + 3.0   # a cada lado del corte
+
+
+def _cojin(r0, r1, ang):
+    """Rectangulo de r0 a r1 (radial) y +-COJIN_LARGO a lo largo del aro, centrado en el angulo ang."""
+    return CrossSection.square([r1 - r0, 2 * COJIN_LARGO]).translate([r0, -COJIN_LARGO]).rotate(np.degrees(ang))
+
+
 def marco_2d(m):
     """Forma completa del marco y los radios donde van las colas de milano."""
     R, r1, n = m["R"] - m["junta"], m["r1"], m["n"]
@@ -216,15 +232,25 @@ def marco_2d(m):
     for k in range(8):
         centro += _rayo(r_hub, r_c, b, k * np.pi / 4)
     centro += CrossSection.square([26, 30]).translate([-13, r_medio - 15])   # cojin del ojo de cerradura
+    r_cola = borde - COJIN_MEDIO                       # en el aro de la orilla la cola se mete hacia adentro
+    for k in range(4):                                 # cortes del centro (ver piezas_marco)
+        ang = np.radians(22.5 + 90 * k)
+        centro += _cojin(borde - 2 * COJIN_MEDIO, borde, ang)
+        centro += _cojin(r_medio - COJIN_MEDIO, r_medio + COJIN_MEDIO, ang)
     afuera, r_afuera = None, ()
     if n:
         r_mid2 = (borde + R) / 2
         afuera = _anillo(R, R - a) + _anillo(r_mid2 + b / 2, r_mid2 - b / 2)
         for i in range(n):
             afuera += _rayo(borde - 0.01, R - a / 2, b, 2 * np.pi * i / n)
-        afuera = afuera - CrossSection.circle(borde, 720)
-        r_afuera = (R - a / 2, r_mid2)
-    return {"centro": centro, "afuera": afuera, "borde": borde, "r_centro": (r_c, r_medio),
+        for i in range(n):                             # cortes de afuera (ver piezas_marco)
+            ang = 2 * np.pi * i / n + np.pi / n
+            afuera += _cojin(R - 2 * COJIN_MEDIO, R, ang)
+            afuera += _cojin(r_mid2 - COJIN_MEDIO, r_mid2 + COJIN_MEDIO, ang)
+        afuera = (afuera ^ CrossSection.circle(R, 720)) - CrossSection.circle(borde, 720)
+        r_afuera = (R - COJIN_MEDIO, r_mid2)
+    centro = centro ^ CrossSection.circle(borde, 720)
+    return {"centro": centro, "afuera": afuera, "borde": borde, "r_centro": (r_cola, r_medio),
             "r_afuera": r_afuera, "r_medio": r_medio}
 
 
@@ -247,8 +273,8 @@ def piezas_marco(m):
         if k == 0:                                         # ojo de cerradura, arriba
             y0 = f["r_medio"] - 6
             hueco = Manifold.cylinder(m["marco"] + 2, 4.5, 4.5, 48).translate([0, y0, -1])
-            ranura = Manifold.cube([4.5, 10, m["marco"] + 2]).translate([-2.25, y0, -1])
-            cabeza = Manifold.cube([9.5, 14, 3.5]).translate([-4.75, y0 - 4, m["marco"] - 3.5])
+            ranura = Manifold.cube([RANURA_ANCHO, 10, m["marco"] + 2]).translate([-RANURA_ANCHO / 2, y0, -1])
+            cabeza = Manifold.cube([9.5, 14, CABEZA_ALTO]).translate([-4.75, y0 - 4, m["marco"] - CABEZA_ALTO])
             pieza = pieza - hueco - ranura - cabeza
         out.append((pieza, a0 + np.pi / 4, np.pi / 2))
     for i in range(n):                                     # juntas a medio camino entre las de las losetas

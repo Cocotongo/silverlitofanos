@@ -33,6 +33,25 @@ class PiezaVista:
 
 
 @dataclass(frozen=True)
+class Colgador:
+    """Ojo de cerradura donde el producto cuelga de un tornillo (para revisar que aguante el peso)."""
+    nombre: str
+    cantidad: int        # cuantos tornillos cargan el peso
+    grosor: float        # mm de material bajo la cabeza del tornillo
+    ranura: float        # mm de ancho de la ranura por donde pasa el cuerpo del tornillo
+    cabeza: float        # mm de diametro de la cabeza que se apoya
+
+
+@dataclass(frozen=True)
+class Uso:
+    """Como se usa el producto ya armado, para la revision de resistencia (diseno/revision.py)."""
+    apoyo: Optional[str] = None                  # "mesa": se para solo | "pared": cuelga | None: no se revisa
+    peso_g: Optional[float] = None               # peso armado (piezas + tira, etc.)
+    colgadores: tuple[Colgador, ...] = ()
+    supuestos: tuple[str, ...] = ()              # datos que se supusieron, para decirlos
+
+
+@dataclass(frozen=True)
 class Paso:
     id: str
     nombre: str
@@ -76,6 +95,10 @@ class Linea:
     def generar(self, pedido: Partida, carpeta: Path) -> dict[str, Any]:
         """Crea los archivos de produccion en la carpeta de la partida y devuelve un resumen."""
         raise NotImplementedError
+
+    def uso(self, partida: Partida, resumen: dict[str, Any]) -> Uso:
+        """Como se usa ya armado (se para en la mesa, cuelga de la pared...). Por defecto no se revisa."""
+        return Uso()
 
     def piezas_vista(self, partida: Partida, carpeta: Path, nombres: list[str]) -> list["PiezaVista"]:
         """Que STL del ZIP ve el cliente en la vista 3D y como se acomodan.

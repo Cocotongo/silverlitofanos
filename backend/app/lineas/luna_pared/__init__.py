@@ -6,7 +6,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from ...nucleo.modelos import Fase, Partida
-from ..base import Linea, Paso
+from ..base import Colgador, Linea, Paso, Uso
 from . import generador
 
 
@@ -41,6 +41,16 @@ class LunaPared(Linea):
     ]
     archivo = None  # no lleva foto del cliente
     descarga = "luna_pared.zip"
+
+    def uso(self, partida: Partida, resumen: dict) -> Uso:
+        """Cuelga de un solo tornillo por el ojo de cerradura del marco de arriba."""
+        m = generador.medidas(ConfigLunaPared(**partida.config).diametro)
+        peso = (float(resumen.get("gramos") or 0) + float(resumen.get("gramos_marco") or 0)
+                + float(resumen.get("gramos_aro") or 0) + 0.25 * float(resumen.get("tira_cm") or 0) + 30)
+        ojo = Colgador("Ojo de cerradura del marco", 1, m["marco"] - generador.CABEZA_ALTO, generador.RANURA_ANCHO, 8.5)
+        return Uso("pared", peso, (ojo,), (
+            "Peso: losetas como si fueran sólidas (pesan menos con relleno) + marco + aro + tira LED + 30 g de cable",
+            "Cuelga de 1 tornillo con cabeza de 8.5 mm"))
 
     def generar(self, pedido: Partida, carpeta: Path) -> dict:
         c = ConfigLunaPared(**pedido.config)
