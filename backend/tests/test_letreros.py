@@ -81,6 +81,29 @@ def test_geometria():
     assert abs(p.escalon - p.tapa_holgura - p.tapa_pared) < 1e-9
 
 
+@pytest.mark.parametrize("estilo", ["relleno", "neon", "perforado"])
+def test_pinza_del_cable(estilo):
+    from shapely.geometry import Polygon
+
+    p = generador.Perfil()
+    d = generador.disenar("Hola Ana", "Pacifico-Regular", 120, p, estilo)
+    con = generador.construir(d, p)
+    sin = generador.construir(d, generador.Perfil(pinza_cable=0))
+    clave = "cubierta" if estilo == "perforado" else "carcasa"  # en perforado la salida va en la tapa
+    for t, a, b in zip(d["piezas"], con, sin):
+        extra = a[clave].volume() - b[clave].volume()
+        if not t.get("cable"):
+            assert abs(extra) < 1e-6
+            continue
+        # aletas en zigzag: al menos 2, de 2 mm de grueso y pinza_alto de alto
+        assert a[clave].status().name == "NoError" and extra > 2 * 2 * p.pinza_alto * p.pinza_cable
+        hueco = t["palabra"]["canal"] if estilo != "perforado" else t["contorno"].buffer(-p.perf_pared)
+        salida = generador._cable(hueco, t["caja"], p)
+        aletas = generador._pinza(hueco.intersection(t["caja"]), salida, p)
+        assert len(generador._poligonos(aletas)) >= 2 and not aletas.intersects(salida)
+    assert generador._pinza(Polygon(), Polygon(), p).is_empty
+
+
 def test_tira_mas_ancha_avisa():
     ancha = generador.Perfil(ancho_tira=20)
     assert generador.disenar("Hola", "Pacifico-Regular", 60, ancha)["advertencias"]
@@ -114,6 +137,9 @@ def test_migra_perfiles_viejos():
     with engine.connect() as con:
         assert "cola_largo" in {c["name"] for c in inspect(con).get_columns("perfil_led")}
         assert con.execute(text("SELECT cola_holgura FROM perfil_led")).scalar() == 0.2  # perfiles viejos conservan su valor
+    subir(engine)
+    with engine.connect() as con:
+        assert con.execute(text("SELECT pinza_cable, pinza_alto FROM perfil_led")).one() == (2.8, 6.0)
 
 
 def test_prueba_de_union():
